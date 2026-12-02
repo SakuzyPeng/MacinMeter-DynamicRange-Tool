@@ -526,6 +526,8 @@ class StageReleaseTests(unittest.TestCase):
 
     def test_distribution_manifest_distinguishes_local_and_unsigned_candidate(self) -> None:
         local = {
+            "schemaVersion": 2,
+            "version": "0.4.0",
             "target": "aarch64-apple-darwin",
             "source": {"state": "dirty"},
             "distribution": stage_release.distribution_contract(False),
@@ -537,6 +539,8 @@ class StageReleaseTests(unittest.TestCase):
         )
 
         candidate = {
+            "schemaVersion": 2,
+            "version": "0.4.0",
             "target": "aarch64-apple-darwin",
             "source": {"state": "clean"},
             "distribution": stage_release.distribution_contract(True),
@@ -606,6 +610,8 @@ class StageReleaseTests(unittest.TestCase):
 
     def test_windows_distribution_manifest_requires_its_own_contract(self) -> None:
         candidate = {
+            "schemaVersion": 2,
+            "version": "0.4.0",
             "target": "x86_64-pc-windows-msvc",
             "source": {"state": "clean"},
             "distribution": stage_release.distribution_contract(False, True),
@@ -646,6 +652,29 @@ class StageReleaseTests(unittest.TestCase):
             stage_release.ReleaseError, "must be x86_64-pc-windows-msvc"
         ):
             stage_release.validate_distribution_manifest(mismatched_target, artifacts)
+
+    def test_schema_one_verifies_tauri_without_weakening_new_candidates(self) -> None:
+        for windows, kind, target in (
+            (False, "gui_macos_dmg", stage_release.APPLE_SILICON_TARGET),
+            (True, "gui_windows_nsis", stage_release.WINDOWS_X64_TARGET),
+        ):
+            manifest = {
+                "schemaVersion": 1, "version": "0.3.1", "target": target,
+                "source": {"state": "clean"},
+                "distribution": stage_release.distribution_contract(not windows, windows),
+            }
+            cli = {"kind": "cli"}
+            gui = {"kind": kind, "publicationStatus": "unsigned_release_candidate"}
+            with self.subTest(target=target):
+                stage_release.validate_distribution_manifest(manifest, [cli, gui])
+                for invalid in ([cli], [cli, gui, gui]):
+                    with self.assertRaises(stage_release.ReleaseError):
+                        stage_release.validate_distribution_manifest(manifest, invalid)
+                for schema in (1, 2, 3):
+                    with self.assertRaises(stage_release.ReleaseError):
+                        stage_release.validate_distribution_manifest(
+                            {**manifest, "schemaVersion": schema, "version": "0.4.0"}, [cli, gui]
+                        )
 
 
 if __name__ == "__main__":

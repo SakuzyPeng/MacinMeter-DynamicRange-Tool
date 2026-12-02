@@ -184,6 +184,9 @@ python scripts/stage-release.py verify \
 同一 verifier 也接受 unsigned candidate 目录，并额外核对 clean source、target、
 准确制品集合与 distribution contract。
 
+新发行清单使用 schema 2。schema 1 覆盖截至 v0.3.1 的历史制品，在对应平台上验证旧版
+单个 Tauri GUI。CLI 压缩包的内部清单继续使用 schema 1。
+
 验证器要求 checksum 精确覆盖目录内容，并重新运行所有制品 smoke。checksum 只建立
 字节身份，不是签名。
 

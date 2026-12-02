@@ -213,6 +213,10 @@ python scripts/stage-release.py verify \
 The same verifier accepts an unsigned candidate directory after checking its
 stricter clean-source, target, artifact-set, and distribution contract.
 
+New release manifests use schema 2. Schema 1 covers releases through
+v0.3.1 and verifies their single Tauri GUI on the matching host. The CLI
+archive's internal manifest remains schema 1.
+
 The verifier requires the checksum file to cover the exact directory contents
 and reruns every artifact smoke contract. Checksums establish byte identity;
 they are not signatures.

@@ -34,7 +34,8 @@ except ImportError:  # pragma: no cover - Python reports the actionable error.
     raise SystemExit(2)
 
 
-RELEASE_SCHEMA_VERSION = 1
+RELEASE_SCHEMA_VERSION = 2
+CLI_ARTIFACT_SCHEMA_VERSION = 1
 WIRE_SCHEMA_VERSION = 4
 APPLE_SILICON_TARGET = "aarch64-apple-darwin"
 WINDOWS_X64_TARGET = "x86_64-pc-windows-msvc"
@@ -342,7 +343,7 @@ def validate_analysis_smoke(document: dict, version: str) -> None:
     except (KeyError, TypeError) as error:
         raise ReleaseError("CLI smoke JSON is missing analysis fields") from error
     expected = {
-        "schemaVersion": WIRE_SCHEMA_VERSION,
+        "schemaVersion": 3 if version == "0.2.0" else WIRE_SCHEMA_VERSION,
         "toolVersion": version,
         "kind": "analysis",
     }
@@ -369,7 +370,8 @@ def smoke_cli(binary: Path, version: str, fixture: Path, cwd: Path) -> dict:
     version_result = run(
         [str(binary), "--version"], cwd=cwd, capture=True, timeout=15
     )
-    expected_version = f"mdrmeter {version}"
+    command_name = "macinmeter" if version == "0.2.0" else "mdrmeter"
+    expected_version = f"{command_name} {version}"
     if version_result.stdout.strip() != expected_version:
         raise ReleaseError(
             f"CLI version smoke returned {version_result.stdout.strip()!r}; "
@@ -394,7 +396,7 @@ def smoke_cli(binary: Path, version: str, fixture: Path, cwd: Path) -> dict:
     validate_analysis_smoke(document, version)
     return {
         "version": expected_version,
-        "wireSchemaVersion": WIRE_SCHEMA_VERSION,
+        "wireSchemaVersion": document["schemaVersion"],
         "fixtureRoute": "wave/pcm_integer",
     }
 
@@ -415,7 +417,7 @@ def verify_cli_archive(
         if not manifest_path.is_file():
             raise ReleaseError(f"{archive.name} is missing {ARTIFACT_MANIFEST}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest.get("schemaVersion") != RELEASE_SCHEMA_VERSION:
+        if manifest.get("schemaVersion") != CLI_ARTIFACT_SCHEMA_VERSION:
             raise ReleaseError("CLI artifact manifest schema drifted")
         if manifest.get("kind") != "cli":
             raise ReleaseError("CLI artifact manifest kind drifted")
@@ -531,7 +533,7 @@ def build_cli_payload(
         )
 
     artifact_manifest = {
-        "schemaVersion": RELEASE_SCHEMA_VERSION,
+        "schemaVersion": CLI_ARTIFACT_SCHEMA_VERSION,
         "kind": "cli",
         "product": "macinmeter",
         "version": version,
@@ -588,7 +590,7 @@ def smoke_macos_dmg(
     version: str,
     identifier: str,
     target: str,
-    font_build: str,
+    font_build: str | None,
     root: Path,
 ) -> dict:
     if sys.platform != "darwin":
@@ -646,25 +648,12 @@ def smoke_macos_dmg(
                 "GUI bundle minimum system version does not match the "
                 "Apple Silicon release contract"
             )
-        if app.name != f"{GUI_PRODUCT_NAME}.app":
-            raise ReleaseError(f"GUI bundle is named {app.name!r}")
         executable_name = info.get("CFBundleExecutable")
-        if executable_name != MACOS_GUI_EXECUTABLE:
-            raise ReleaseError(
-                f"GUI bundle executable is {executable_name!r}, expected "
-                f"{MACOS_GUI_EXECUTABLE!r}"
-            )
-        executable = app / "Contents/MacOS" / str(executable_name)
+        if not isinstance(executable_name, str) or Path(executable_name).name != executable_name:
+            raise ReleaseError("invalid GUI bundle executable name")
+        executable = app / "Contents/MacOS" / executable_name
         if not executable.is_file() or not os.access(executable, os.X_OK):
             raise ReleaseError("GUI bundle executable is missing or not executable")
-        require_font_build(executable, font_build, "the GUI bundle executable")
-        installed_licenses = verify_gui_licenses(app / "Contents/Resources/licenses", font_build)
-        minimum = macho_minimum_system_version(executable, root)
-        if version_tuple(minimum) != version_tuple(MACOS_MINIMUM_SYSTEM_VERSION):
-            raise ReleaseError(
-                f"GUI executable targets macOS {minimum}, expected "
-                f"{MACOS_MINIMUM_SYSTEM_VERSION}"
-            )
         architectures = run(
             ["lipo", "-archs", str(executable)],
             cwd=root,
@@ -711,14 +700,21 @@ def smoke_macos_dmg(
             "bundleVersion": version,
             "architecture": expected_architecture,
             "minimumSystemVersion": MACOS_MINIMUM_SYSTEM_VERSION,
-            "executableMinimumSystemVersion": minimum,
-            "fontBuild": font_build,
-            "licenses": installed_licenses,
             "strictCodeSignatureValid": signature.returncode == 0,
             "developerIdSigned": developer_id_signed,
             "identifiedAppleSignature": identified_apple_signature,
             "launch": "not_performed",
         }
+        if font_build is not None:
+            if app.name != f"{GUI_PRODUCT_NAME}.app" or executable.name != MACOS_GUI_EXECUTABLE:
+                raise ReleaseError(f"unexpected egui bundle or executable name: {executable}")
+            require_font_build(executable, font_build, "the GUI bundle executable")
+            minimum = macho_minimum_system_version(executable, root)
+            if version_tuple(minimum) != version_tuple(MACOS_MINIMUM_SYSTEM_VERSION):
+                raise ReleaseError(f"GUI executable targets macOS {minimum}, expected {MACOS_MINIMUM_SYSTEM_VERSION}")
+            smoke["executableMinimumSystemVersion"] = minimum
+            smoke["fontBuild"] = font_build
+            smoke["licenses"] = verify_gui_licenses(app / "Contents/Resources/licenses", font_build)
     finally:
         if detach_target is None:
             raise ReleaseError("could not identify the attached DMG device")
@@ -890,7 +886,7 @@ def smoke_windows_installer(
     *,
     version: str,
     target: str,
-    font_build: str,
+    font_build: str | None,
     root: Path,
 ) -> dict:
     """Open the installer and inspect what it actually carries.
@@ -941,15 +937,11 @@ def smoke_windows_installer(
                 f"installer payload reports version {payload_version!r}; "
                 f"expected {version}"
             )
-        require_font_build(payload, font_build, "the installer payload")
-        installed_licenses = verify_gui_licenses(payload.parent / "licenses", font_build)
         smoke = {
             "container": "nsis",
             "payload": WINDOWS_GUI_EXECUTABLE,
             "payloadVersion": payload_version,
             "payloadSha256": sha256_file(payload),
-            "fontBuild": font_build,
-            "licenses": installed_licenses,
             "installerMachine": windows_machine_name(installer_image.machine),
             "payloadMachine": windows_machine_name(payload_image.machine),
             "architecture": windows_machine_name(payload_image.machine),
@@ -957,6 +949,10 @@ def smoke_windows_installer(
             "payloadEmbeddedSignature": payload_image.has_embedded_signature(),
             "launch": "not_performed",
         }
+        if font_build is not None:
+            require_font_build(payload, font_build, "the installer payload")
+            smoke["fontBuild"] = font_build
+            smoke["licenses"] = verify_gui_licenses(payload.parent / "licenses", font_build)
     return smoke
 
 
@@ -1333,6 +1329,11 @@ def validate_candidate_toolchain(
 
 
 def validate_distribution_manifest(manifest: dict, artifacts: list[dict]) -> str:
+    schema = manifest.get("schemaVersion")
+    if type(schema) is not int or schema not in (1, RELEASE_SCHEMA_VERSION):
+        raise ReleaseError("unsupported release manifest schema")
+    if schema == 1 and version_tuple(manifest["version"]) > (0, 3, 1):
+        raise ReleaseError("release manifest schema 1 applies only through 0.3.1")
     distribution = manifest.get("distribution")
     if not isinstance(distribution, dict):
         raise ReleaseError("release manifest distribution contract is missing")
@@ -1362,15 +1363,15 @@ def validate_distribution_manifest(manifest: dict, artifacts: list[dict]) -> str
     if manifest.get("source", {}).get("state") != "clean":
         raise ReleaseError("unsigned release candidate source must be clean")
     kinds = sorted(str(artifact.get("kind")) for artifact in artifacts)
-    if kinds != sorted(["cli", gui_kind, gui_kind]):
-        raise ReleaseError(
-            "unsigned release candidate must contain CLI and GUI in both font builds"
-        )
     guis = [artifact for artifact in artifacts if artifact.get("kind") == gui_kind]
-    if sorted(str(gui.get("fontBuild")) for gui in guis) != sorted(FONT_BUILDS):
-        raise ReleaseError(
-            "unsigned release candidate must contain CLI and GUI in both font builds"
-        )
+    if schema == 1:
+        if kinds != sorted(["cli", gui_kind]):
+            raise ReleaseError("schema 1 unsigned release candidate must contain CLI and GUI")
+    elif (
+        kinds != sorted(["cli", gui_kind, gui_kind])
+        or sorted(str(gui.get("fontBuild")) for gui in guis) != sorted(FONT_BUILDS)
+    ):
+        raise ReleaseError("unsigned release candidate must contain CLI and GUI in both font builds")
     for gui in guis:
         if gui.get("publicationStatus") != "unsigned_release_candidate":
             raise ReleaseError("unsigned GUI publication status drifted")
@@ -1395,8 +1396,6 @@ def verify_release_dir(
     ):
         raise ReleaseError("release directory is missing its manifest or checksums")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("schemaVersion") != RELEASE_SCHEMA_VERSION:
-        raise ReleaseError("release manifest schema drifted")
     version = manifest.get("version")
     target = manifest.get("target")
     if not isinstance(version, str) or not isinstance(target, str):
@@ -1444,6 +1443,13 @@ def verify_release_dir(
         if sha256_file(path) != artifact.get("sha256"):
             raise ReleaseError(f"release artifact hash drifted: {path.name}")
         kind = artifact.get("kind")
+        font_build = None
+        if kind in ("gui_windows_nsis", "gui_macos_dmg"):
+            if manifest["schemaVersion"] == 1:
+                if "fontBuild" in artifact:
+                    raise ReleaseError("schema 1 Tauri GUI artifacts cannot declare fontBuild")
+            else:
+                font_build = require_known_font_build(artifact.get("fontBuild"))
         if kind == "cli":
             smoke_results[path.name] = verify_cli_archive(
                 path,
@@ -1459,7 +1465,7 @@ def verify_release_dir(
                 path,
                 version=version,
                 target=target,
-                font_build=require_known_font_build(artifact.get("fontBuild")),
+                font_build=font_build,
                 root=root,
             )
         elif kind == "gui_macos_dmg":
@@ -1468,7 +1474,7 @@ def verify_release_dir(
                 version=version,
                 identifier=artifact["bundleIdentifier"],
                 target=target,
-                font_build=require_known_font_build(artifact.get("fontBuild")),
+                font_build=font_build,
                 root=root,
             )
             if (
