@@ -110,17 +110,24 @@ Function un.onInit
   SetShellVarContext current
 FunctionEnd
 
+!macro RemoveBundledFontLicenses
+  Delete "$INSTDIR\licenses\OFL-NotoSansCJK.txt"
+  Delete "$INSTDIR\licenses\OFL-SourceSerif4.txt"
+!macroend
+
 Section "Install"
   Call WaitUntilClosed
   SetOutPath "$INSTDIR"
-  ; A Tauri install records its executable's name; drop it if it ever differed.
-  ReadRegStr $0 HKCU "${UNINSTKEY}" "MainBinaryName"
-  ${If} $0 != ""
-  ${AndIf} $0 != "${MAINBINARYNAME}"
-    Delete "$INSTDIR\$0"
-  ${EndIf}
   File "/oname=${MAINBINARYNAME}" "${PAYLOAD}"
-  RMDir /r "$INSTDIR\licenses"
+  !if "${FONT_BUILD}" == "system-fonts"
+    ; Only a bundled install in this directory owns the two additional notices.
+    ReadRegStr $0 HKCU "${MANUPRODUCTKEY}" ""
+    ReadRegStr $1 HKCU "${UNINSTKEY}" "FontBuild"
+    ${If} $0 == "$INSTDIR"
+    ${AndIf} $1 == "bundled-fonts"
+      !insertmacro RemoveBundledFontLicenses
+    ${EndIf}
+  !endif
   SetOutPath "$INSTDIR\licenses"
   File "${LICENSES}\*"
   SetOutPath "$INSTDIR"
@@ -159,7 +166,12 @@ FunctionEnd
 Section "Uninstall"
   Call un.WaitUntilClosed
   Delete "$INSTDIR\${MAINBINARYNAME}"
-  RMDir /r "$INSTDIR\licenses"
+  Delete "$INSTDIR\licenses\LICENSE"
+  Delete "$INSTDIR\licenses\THIRD_PARTY_NOTICES.md"
+  !if "${FONT_BUILD}" == "bundled-fonts"
+    !insertmacro RemoveBundledFontLicenses
+  !endif
+  RMDir "$INSTDIR\licenses"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"

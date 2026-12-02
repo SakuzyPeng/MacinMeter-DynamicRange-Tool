@@ -98,7 +98,8 @@ fn embed_windows_resources() -> Result<(), String> {
         .ok_or_else(|| format!("{} has no copyright line", licence.display()))?;
     let literal = |path: &Path| path.display().to_string().replace('\\', "\\\\");
     let script = format!(
-        r#"1 ICON "{icon}"
+        r#"#pragma code_page(65001)
+1 ICON "{icon}"
 1 24 "{manifest}"
 1 VERSIONINFO
 FILEVERSION {major},{minor},{patch},0

@@ -1060,6 +1060,8 @@ def build_windows_installer(
         [
             makensis_executable(),
             "-V2",
+            "-INPUTCHARSET",
+            "UTF8",
             # Any NSIS warning fails the stage.
             "-WX",
             f"-DVERSION={version}",
