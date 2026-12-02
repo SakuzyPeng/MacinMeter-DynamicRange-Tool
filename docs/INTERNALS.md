@@ -16,15 +16,15 @@ cargo build --locked --release -p macinmeter-cli
 The CLI is written to `target/release/mdrmeter`, or `target/release/mdrmeter.exe`
 on Windows.
 
-The desktop frontend is a Tauri 2 app:
+Build the egui desktop app with its bundled fonts:
 
 ```bash
-cd tauri-app
-npm install
-npm run tauri dev
+cargo build --locked --release -p macinmeter-desktop
 ```
 
-It calls the same `Application` façade and consumes the same wire schema as the
+Add `--no-default-features` for the system-font build. The Tauri adapter can
+still be run from `tauri-app`. The desktop app calls the same `Application`
+façade and consumes the same wire schema as the
 CLI. Each job has its own cancellation token, while the shared application
 budget keeps top-level work bounded, with one active job at a time.
 
@@ -93,7 +93,7 @@ subsystem sit outside that numeric API.
 
 ## Workspace
 
-MacinMeter 0.3.1 is a virtual Cargo workspace with one-way dependencies:
+MacinMeter 0.4.0 is a virtual Cargo workspace with one-way dependencies:
 
 ```text
 macinmeter-domain
@@ -101,6 +101,7 @@ macinmeter-domain
 ├── macinmeter-codecs
 └── macinmeter
     ├── macinmeter-cli
+    ├── macinmeter-desktop
     └── macinmeter-gui
 ```
 
@@ -169,7 +170,7 @@ the [performance notes](BENCHMARKS.md) and [records](performance/README.md).
 
 ## Packaging
 
-0.3.1 packages the CLI and the GUI for two platforms: Apple Silicon Macs running
+0.4.0 packages the CLI and the GUI for two platforms: Apple Silicon Macs running
 macOS 11.0 or newer, and Windows x64. Each platform is staged on its own host — a
 DMG on macOS, an NSIS installer on Windows — and both local staging and the
 bounded CI gate build and structurally verify the final artifact by opening it:
@@ -182,7 +183,7 @@ the verifier reads which build each package carries from the executable's own
 bytes ([ADR-0018](adr/0018-egui-desktop-gui-release-artifacts.md)).
 
 Intel/universal macOS, ARM64 Windows, and Linux GUI packages are not part of the
-0.3.1 release. The current packaging picture is summarized in [release and
+0.4.0 release. The current packaging picture is summarized in [release and
 artifact status](RELEASE.md).
 
 ## Design history

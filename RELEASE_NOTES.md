@@ -1,5 +1,17 @@
 # Release Notes / 发布说明
 
+## v0.4.0 (unreleased) – Desktop GUI / 桌面应用（待发布）
+
+The desktop app uses egui. On Apple Silicon and Windows x64, choose bundled
+fonts for consistent report images or system fonts for a smaller download.
+Both editions replace the previous MacinMeter app in its installation directory.
+The CLI and desktop app continue to use the same DR calculation and report
+schema. [Downloads and upgrade details](docs/RELEASE_DRAFT_0.4.0.md)
+
+桌面应用改用 egui。Apple Silicon 和 Windows x64 均提供两个版本：内嵌字体让报告图片
+在不同机器上使用相同字体，系统字体版的下载体积更小。两者均沿用旧版安装目录。
+CLI 与桌面应用继续使用相同的 DR 算法和报告格式。[下载与升级说明](docs/RELEASE_DRAFT_0.4.0.md)
+
 ## v0.3.1 – Smoother large batches / 大批量分析更顺畅
 
 0.3.1 is a focused desktop-app reliability update. The DR calculation,

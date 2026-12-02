@@ -7,7 +7,7 @@
 ; default it installs for the current user only and asks for no elevation.
 ;
 ; scripts/stage-release.py compiles it once per font build with:
-;   VERSION      the crate version, e.g. 0.3.1
+;   VERSION      the crate version, e.g. 0.4.0
 ;   PAYLOAD      the release macinmeter-desktop.exe
 ;   LICENSES     a directory whose files are installed under licenses\
 ;   ICON         the application .ico

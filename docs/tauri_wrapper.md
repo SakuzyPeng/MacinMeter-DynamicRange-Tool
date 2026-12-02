@@ -1,4 +1,4 @@
-# MacinMeter 0.3.1 Tauri adapter
+# MacinMeter 0.4.0 Tauri adapter
 
 `tauri-app/` is a thin Tauri 2 adapter over the `macinmeter` application crate.
 Its Rust backend does not contain a second decoder, analyzer, batch scheduler,

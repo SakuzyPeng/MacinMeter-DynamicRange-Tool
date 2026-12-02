@@ -32,7 +32,7 @@ arboard.workspace = true
 eframe.workspace = true
 epaint_default_fonts.workspace = true
 fontdb.workspace = true
-macinmeter = { path = "../../crates/macinmeter", version = "0.3.1" }
+macinmeter = { path = "../../crates/macinmeter", version = "0.4.0" }
 resvg.workspace = true
 rfd.workspace = true
 serde.workspace = true

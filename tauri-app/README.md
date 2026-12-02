@@ -1,8 +1,8 @@
 # MacinMeter GUI
 
-MacinMeter 0.3.1 的 Tauri 2 桌面界面。GUI 与 CLI 都只调用 workspace 中的 `macinmeter` application façade，不维护独立的解码、分析或批处理实现。
+MacinMeter 0.4.0 的 Tauri 2 桌面界面。GUI 与 CLI 都只调用 workspace 中的 `macinmeter` application façade，不维护独立的解码、分析或批处理实现。
 
-## 0.3.1 能力边界
+## 0.4.0 能力边界
 
 - 支持单文件与受共享资源计划约束的批量分析；完成项按稳定 index 分块到达，最终
   schema-v4 结果仍保持输入顺序。
@@ -110,7 +110,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-0.3.1 的 GUI 发行目标包含 Apple Silicon macOS 11.0+ 与 Windows x64，不包含
+0.4.0 的 GUI 发行目标包含 Apple Silicon macOS 11.0+ 与 Windows x64，不包含
 Intel/universal macOS、Windows ARM64/32-bit 或 Linux GUI。workspace 模式下，
 Rust/Tauri 产物位于仓库根目录的 `target/`。本地构建不会自动触发 GitHub Actions；
 macOS 26 arm64 与 Windows Server 2025 x64 clean runner 会执行同一 GUI 制品契约。

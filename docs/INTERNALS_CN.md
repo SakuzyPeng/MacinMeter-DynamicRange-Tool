@@ -15,15 +15,14 @@ cargo build --locked --release -p macinmeter-cli
 
 CLI 位于 `target/release/mdrmeter`，Windows 上是 `target/release/mdrmeter.exe`。
 
-桌面前端是一个 Tauri 2 应用：
+构建内嵌字体的 egui 桌面应用：
 
 ```bash
-cd tauri-app
-npm install
-npm run tauri dev
+cargo build --locked --release -p macinmeter-desktop
 ```
 
-它调用与 CLI 相同的 `Application` façade，消费相同的 wire schema。每个 job 拥有
+加入 `--no-default-features` 可构建系统字体版。Tauri 适配器仍可在 `tauri-app`
+下运行。桌面应用调用与 CLI 相同的 `Application` façade，使用相同的 wire schema。每个 job 拥有
 独立取消 token，共享 application 预算则保证顶层工作有界且同一时刻只有一个 active job。
 
 ## JSON 输出
@@ -84,7 +83,7 @@ decoded-duration weighting。playlist 分组、metadata、footer 渲染和其他
 
 ## Workspace
 
-MacinMeter 0.3.1 是一个单向依赖的 virtual Cargo workspace：
+MacinMeter 0.4.0 是一个单向依赖的 virtual Cargo workspace：
 
 ```text
 macinmeter-domain
@@ -92,6 +91,7 @@ macinmeter-domain
 ├── macinmeter-codecs
 └── macinmeter
     ├── macinmeter-cli
+    ├── macinmeter-desktop
     └── macinmeter-gui
 ```
 
@@ -147,7 +147,7 @@ decoder，窗口级并行尚未实现。
 
 ## 打包
 
-0.3.1 为两个平台打包 CLI 与 GUI：运行 macOS 11.0 或更新系统的 Apple Silicon Mac，
+0.4.0 为两个平台打包 CLI 与 GUI：运行 macOS 11.0 或更新系统的 Apple Silicon Mac，
 以及 Windows x64。两个平台各自在自己的主机上 staging —— macOS 产出 DMG，Windows
 产出 NSIS 安装包 —— 本地 staging 与有界 CI 门禁都会构建并**打开**最终制品做结构化
 验证：DMG 会被挂载并检查其中的 `.app`；安装包会在候选目录之外解包，并核对内层
@@ -156,7 +156,7 @@ decoder，窗口级并行尚未实现。
 与 system-fonts 两种字体构建同时发布；验证器从 executable 自身的字节判断每个包是哪种
 构建（[ADR-0018](adr/0018-egui-desktop-gui-release-artifacts.md)）。
 
-Intel/universal macOS、ARM64 Windows 与 Linux GUI 包不属于 0.3.1 发行范围。目前的
+Intel/universal macOS、ARM64 Windows 与 Linux GUI 包不属于 0.4.0 发行范围。目前的
 打包情况汇总在[发行与制品状态](RELEASE_CN.md)。
 
 ## 设计历史
