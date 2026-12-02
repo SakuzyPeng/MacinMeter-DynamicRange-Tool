@@ -139,7 +139,7 @@ enum ImageTask {
         total: usize,
         name: String,
     },
-    Copying(export::Pending<()>),
+    Copying(export::Pending<usize>),
 }
 
 enum RawJson {
@@ -314,9 +314,22 @@ struct Heights {
     header: f32,
 }
 
-enum Copied {
-    All,
-    Entry(usize),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CopyTarget {
+    Markdown(Option<usize>),
+    Png(usize),
+}
+
+impl CopyTarget {
+    fn label(self, language: Language, copied: Option<Self>) -> String {
+        let key = match self {
+            _ if copied == Some(self) => "status.copied",
+            Self::Markdown(None) => "btn.copyMd",
+            Self::Markdown(Some(_)) => "btn.entryMd",
+            Self::Png(_) => "btn.entryPng",
+        };
+        t(language, key)
+    }
 }
 
 pub struct MeterApp {
@@ -357,7 +370,7 @@ pub struct MeterApp {
     /// The status line from before an image export, restored if it is
     /// cancelled, as the Tauri GUI did.
     status_before_image: Option<(Status, bool)>,
-    copied: Option<(Copied, Instant)>,
+    copied: Option<(CopyTarget, Instant)>,
     raw_open: bool,
     raw_json: Option<RawJson>,
     title_language: Option<Language>,
@@ -956,8 +969,10 @@ impl MeterApp {
         };
         let view = self.image_view();
         let clipboard = Arc::clone(&self.image_clipboard);
+        self.copied = None;
         match export::start_named("macinmeter-image", Self::job_wake(context), move || {
-            export::copy_entry(&result, &view, key, &clipboard)
+            export::copy_entry(&result, &view, key, &clipboard)?;
+            Ok(key)
         }) {
             Ok(pending) => self.image = Some(ImageTask::Copying(pending)),
             Err(error) => self.set_status(
@@ -1025,12 +1040,16 @@ impl MeterApp {
                     return;
                 };
                 self.image = None;
-                self.set_status(match result {
-                    Ok(()) => Status::new("status.pngCopied"),
+                let status = match result {
+                    Ok(key) => {
+                        self.copied = Some((CopyTarget::Png(key), Instant::now()));
+                        Status::new("status.pngCopied")
+                    }
                     Err(error) => Status::new("status.pngCopyFailed")
                         .with("message", error)
                         .error(),
-                });
+                };
+                self.set_status(status);
             }
         }
     }
@@ -1190,18 +1209,17 @@ impl MeterApp {
         ))
     }
 
-    fn copy_markdown(&mut self, context: &egui::Context, target: Copied) {
-        let text = match target {
-            Copied::All => self.all_markdown(),
-            Copied::Entry(key) => {
-                self.results
-                    .entry_markdown(key, self.language, self.view.hide_path)
-            }
+    fn copy_markdown(&mut self, context: &egui::Context, key: Option<usize>) {
+        let text = match key {
+            None => self.all_markdown(),
+            Some(key) => self
+                .results
+                .entry_markdown(key, self.language, self.view.hide_path),
         };
         match text {
             Ok(text) => {
                 context.copy_text(text);
-                self.copied = Some((target, Instant::now()));
+                self.copied = Some((CopyTarget::Markdown(key), Instant::now()));
             }
             Err(error) => self.set_status(
                 Status::new("status.copyFailed")
@@ -1233,19 +1251,8 @@ impl MeterApp {
         }
     }
 
-    fn copy_label(&self, target: &Copied, key: &str) -> String {
-        let active = matches!(
-            (&self.copied, target),
-            (Some((Copied::All, _)), Copied::All)
-        ) || matches!(
-            (&self.copied, target),
-            (Some((Copied::Entry(left), _)), Copied::Entry(right)) if left == right
-        );
-        if active {
-            t(self.language, "status.copied")
-        } else {
-            t(self.language, key)
-        }
+    fn copied_target(&self) -> Option<CopyTarget> {
+        self.copied.map(|(target, _)| target)
     }
 
     // ---- drawing ------------------------------------------------------------
@@ -1460,11 +1467,13 @@ impl MeterApp {
             if ui
                 .add_enabled(
                     results,
-                    egui::Button::new(self.copy_label(&Copied::All, "btn.copyMd")),
+                    egui::Button::new(
+                        CopyTarget::Markdown(None).label(language, self.copied_target()),
+                    ),
                 )
                 .clicked()
             {
-                self.copy_markdown(&context, Copied::All);
+                self.copy_markdown(&context, None);
             }
             if ui
                 .add_enabled(results, egui::Button::new(t(language, "btn.exportJson")))
@@ -1710,7 +1719,7 @@ impl MeterApp {
                         &entry,
                         self.view,
                         highlighted == Some(*key),
-                        &self.copied,
+                        self.copied_target(),
                         expanded_report(&self.detail, *key),
                     ) {
                         actions.push(action);
@@ -1733,7 +1742,7 @@ impl MeterApp {
         }
         for action in actions {
             match action {
-                EntryAction::CopyMarkdown(key) => self.copy_markdown(ui.ctx(), Copied::Entry(key)),
+                EntryAction::CopyMarkdown(key) => self.copy_markdown(ui.ctx(), Some(key)),
                 EntryAction::CopyPng(key) => self.copy_entry_png(ui.ctx(), key),
                 EntryAction::ToggleDetail(key) => self.toggle_detail(key),
             }
@@ -1949,7 +1958,7 @@ fn draw_entry(
     entry: &Entry<'_>,
     view: View,
     highlighted: bool,
-    copied: &Option<(Copied, Instant)>,
+    copied: Option<CopyTarget>,
     detail: Option<&AnalysisReport>,
 ) -> Option<EntryAction> {
     let shown = match (entry.outcome, detail) {
@@ -2016,15 +2025,11 @@ fn draw_entry(
     // As in the Tauri GUI, only a measured result has a card worth copying
     // as a picture.
     if !matches!(entry.outcome, EntryOutcome::Error(_))
-        && pill(&mut row, t(language, "btn.entryPng"))
+        && pill(&mut row, CopyTarget::Png(entry.key).label(language, copied))
     {
         action = Some(EntryAction::CopyPng(entry.key));
     }
-    let markdown = if matches!(copied, Some((Copied::Entry(key), _)) if *key == entry.key) {
-        t(language, "status.copied")
-    } else {
-        t(language, "btn.entryMd")
-    };
+    let markdown = CopyTarget::Markdown(Some(entry.key)).label(language, copied);
     if pill(&mut row, markdown) {
         action = Some(EntryAction::CopyMarkdown(entry.key));
     }
@@ -2429,15 +2434,19 @@ mod tests {
             assert_eq!(image.bytes.len(), image.width * image.height * 4);
             Ok(())
         });
-        app.copy_entry_png(&context, 0);
+        let key = 2;
+        app.copy_entry_png(&context, key);
         assert!(matches!(app.image, Some(ImageTask::Copying(_))));
+        assert_eq!(app.copied_target(), None);
         wait_for_image(&mut app, &context);
         assert_eq!(app.status.key, "status.pngCopied");
+        assert_eq!(app.copied_target(), Some(CopyTarget::Png(key)));
 
         app.image_clipboard = Arc::new(|_| Err("clipboard occupied".into()));
-        app.copy_entry_png(&context, 0);
+        app.copy_entry_png(&context, key);
         wait_for_image(&mut app, &context);
         assert_eq!(app.status.key, "status.pngCopyFailed");
+        assert_eq!(app.copied_target(), None);
         assert!(app.status.text(app.language).contains("clipboard occupied"));
 
         let prepared = export::prepare_images(
@@ -2474,7 +2483,7 @@ mod tests {
         theme::install(&context);
         context.enable_accesskit();
         let mut view = MeterApp::with_language(Language::English).view;
-        let read = |view| {
+        let read = |view, copied| {
             let mut out = context.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -2484,7 +2493,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    draw_entry(ui, Language::English, &entry, view, false, &None, None);
+                    draw_entry(ui, Language::English, &entry, view, false, copied, None);
                 },
             );
             out.textures_delta.clear();
@@ -2493,17 +2502,22 @@ mod tests {
                 .unwrap()
                 .nodes
                 .into_iter()
-                .filter_map(|(_, node)| node.value().map(str::to_owned))
+                .filter_map(|(_, node)| node.value().or_else(|| node.label()).map(str::to_owned))
                 .collect::<Vec<_>>()
         };
-        let shown = read(view);
+        let shown = read(view, Some(CopyTarget::Png(entry.key)));
         for expected in [&filename[..], &path, "TRACK DR", "DR2", "CH 2", "1.7797 dB"] {
             assert!(shown.iter().any(|label| label == expected), "{expected}");
         }
         assert!(shown.iter().any(|label| label.contains("partial window")));
+        assert!(shown.iter().any(|label| label == "Copied"));
+        assert!(shown.iter().any(|label| label == "MD"));
+        assert!(!shown.iter().any(|label| label == "PNG"));
         view.hide_path = true;
         view.hide_warnings = true;
-        let hidden = read(view);
+        let hidden = read(view, Some(CopyTarget::Png(entry.key + 1)));
+        assert!(hidden.iter().any(|label| label == "PNG"));
+        assert!(!hidden.iter().any(|label| label == "Copied"));
         assert!(hidden.contains(&filename));
         assert!(
             !hidden
