@@ -26,7 +26,14 @@ Tauri GUI redistribute no font file.
 Source Serif 4 采用 SIL Open Font License 1.1，许可全文随源文件保存在
 `tauri-app/icons-src/OFL-SourceSerif4.txt`；CLI 与 Tauri GUI 不随附任何字体文件。
 
-The egui desktop GUI is the exception. Its binary embeds two unmodified
+Both egui desktop builds embed the default faces from `epaint_default_fonts`
+0.36.1. The installers include the copyrights and licence texts for Hack
+Regular, Noto Emoji Regular, Ubuntu Light and emoji-icon-font in
+`licenses/LICENSE-egui-fonts.txt`.
+两种 egui 桌面构建均内嵌以上四款默认字体，其版权声明和许可全文随安装包保存在
+`licenses/LICENSE-egui-fonts.txt`。
+
+The bundled-fonts desktop GUI also embeds two unmodified
 fonts under the SIL Open Font License 1.1, which also lay out and rasterise its
 exported images: Noto Sans CJK SC 2.004, © 2014-2021 Adobe, and Source Serif 4
 Semibold 4.005, © 2014-2023 Adobe, with Reserved Font Name 'Source'. Their

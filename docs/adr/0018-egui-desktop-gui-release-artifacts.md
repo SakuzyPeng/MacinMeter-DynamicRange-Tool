@@ -61,8 +61,8 @@ manifest 中记录 `fontBuild`。未签名候选必须恰好包含 CLI 与两种
   自带的头文件与插件，由 `makensis -WX` 编译。CI 在 runner 缺少 `makensis` 时安装
   固定版本的 NSIS。
 
-两种构建都随附 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`；`bundled-fonts` 另附两份
-SIL OFL 文本，满足 OFL 对随字体分发许可文本的要求。
+两种构建都随附 `LICENSE`、`THIRD_PARTY_NOTICES.md` 和四款 egui 默认字体的
+`LICENSE-egui-fonts.txt`。`bundled-fonts` 另附两款额外字体各自的 SIL OFL 文本。
 
 ### 4. 验收从字节判断字体构建
 

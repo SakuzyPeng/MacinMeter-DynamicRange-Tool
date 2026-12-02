@@ -56,7 +56,11 @@ WINDOWS_GUI_EXECUTABLE = "macinmeter-gui.exe"
 BUNDLED_FONTS = "bundled-fonts"
 SYSTEM_FONTS = "system-fonts"
 FONT_BUILDS = (BUNDLED_FONTS, SYSTEM_FONTS)
-GUI_LICENSE_DOCUMENTS = (Path("LICENSE"), Path("THIRD_PARTY_NOTICES.md"))
+GUI_LICENSE_DOCUMENTS = (
+    Path("LICENSE"),
+    Path("THIRD_PARTY_NOTICES.md"),
+    GUI_PACKAGE_DIR / "fonts/LICENSE-egui-fonts.txt",
+)
 # The SIL OFL requires its text to travel with the fonts the bundled build embeds.
 GUI_FONT_LICENSES = (
     GUI_PACKAGE_DIR / "OFL-NotoSansCJK.txt",
@@ -621,15 +625,7 @@ def smoke_macos_dmg(
         if not executable.is_file() or not os.access(executable, os.X_OK):
             raise ReleaseError("GUI bundle executable is missing or not executable")
         require_font_build(executable, font_build, "the GUI bundle executable")
-        licenses = app / "Contents/Resources/licenses"
-        installed_licenses = (
-            {path.name for path in licenses.iterdir()} if licenses.is_dir() else set()
-        )
-        if installed_licenses != gui_license_names(font_build):
-            raise ReleaseError(
-                f"GUI bundle licences are {sorted(installed_licenses)}, expected "
-                f"{sorted(gui_license_names(font_build))}"
-            )
+        installed_licenses = verify_gui_licenses(app / "Contents/Resources/licenses", font_build)
         minimum = macho_minimum_system_version(executable, root)
         if version_tuple(minimum) != version_tuple(MACOS_MINIMUM_SYSTEM_VERSION):
             raise ReleaseError(
@@ -684,7 +680,7 @@ def smoke_macos_dmg(
             "minimumSystemVersion": MACOS_MINIMUM_SYSTEM_VERSION,
             "executableMinimumSystemVersion": minimum,
             "fontBuild": font_build,
-            "licenses": sorted(installed_licenses),
+            "licenses": installed_licenses,
             "strictCodeSignatureValid": signature.returncode == 0,
             "developerIdSigned": developer_id_signed,
             "identifiedAppleSignature": identified_apple_signature,
@@ -913,22 +909,14 @@ def smoke_windows_installer(
                 f"expected {version}"
             )
         require_font_build(payload, font_build, "the installer payload")
-        licenses = payload.parent / "licenses"
-        installed_licenses = (
-            {path.name for path in licenses.iterdir()} if licenses.is_dir() else set()
-        )
-        if installed_licenses != gui_license_names(font_build):
-            raise ReleaseError(
-                f"installer licences are {sorted(installed_licenses)}, expected "
-                f"{sorted(gui_license_names(font_build))}"
-            )
+        installed_licenses = verify_gui_licenses(payload.parent / "licenses", font_build)
         smoke = {
             "container": "nsis",
             "payload": WINDOWS_GUI_EXECUTABLE,
             "payloadVersion": payload_version,
             "payloadSha256": sha256_file(payload),
             "fontBuild": font_build,
-            "licenses": sorted(installed_licenses),
+            "licenses": installed_licenses,
             "installerMachine": windows_machine_name(installer_image.machine),
             "payloadMachine": windows_machine_name(payload_image.machine),
             "architecture": windows_machine_name(payload_image.machine),
@@ -972,6 +960,18 @@ def gui_license_paths(font_build: str) -> list[Path]:
 
 def gui_license_names(font_build: str) -> set[str]:
     return {path.name for path in gui_license_paths(font_build)}
+
+
+def verify_gui_licenses(directory: Path, font_build: str) -> list[str]:
+    entries = list(directory.iterdir()) if directory.is_dir() and not directory.is_symlink() else []
+    names = sorted(path.name for path in entries)
+    expected = sorted(gui_license_names(font_build))
+    if names != expected:
+        raise ReleaseError(f"GUI licences are {names}, expected {expected}")
+    for path in entries:
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            raise ReleaseError(f"GUI licence must be a nonempty regular file: {path.name}")
+    return names
 
 
 def copy_gui_licenses(root: Path, destination: Path, font_build: str) -> None:

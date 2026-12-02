@@ -92,7 +92,8 @@ staging 会以 release 方式构建两次 `macinmeter-desktop`：一次使用默
 `bundled-fonts` feature，一次使用 `--no-default-features`，并分别打包。每个 GUI 制品
 都记录 `fontBuild`；验证器从 executable 自身的字节判断构建类型：bundled 构建含两款
 内嵌字体的 PostScript 名称，system 构建两者都不含。验证器还要求该构建随附的许可文本：
-两者都有 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，bundled 构建另有两份 SIL OFL 文本。
+两者都有 `LICENSE`、`THIRD_PARTY_NOTICES.md` 和四款 egui 默认字体的
+`LICENSE-egui-fonts.txt`。bundled 构建另带两份 SIL OFL 文本。
 
 macOS 路径只支持 `aarch64-apple-darwin`。脚本组装 `MacinMeter DR GUI.app`
 （identifier `com.macinmeter.dr.gui`，executable `macinmeter-gui`，许可文本位于

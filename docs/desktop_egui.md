@@ -181,8 +181,9 @@ either replaces a Tauri install, or the other build, in place.
 | Built by | `stage-release.py` (Info.plist, icon, ad hoc signature, `hdiutil`) | `build.rs` (icon, version resource with `FontBuild`, manifest) and `packaging/windows/installer.nsi` |
 | Licences | `Contents/Resources/licenses` | `licenses\` beside the executable |
 
-Both builds carry `LICENSE` and `THIRD_PARTY_NOTICES.md`; the bundled build
-also carries the two SIL OFL texts its fonts require. The installer reuses a
+Both builds carry `LICENSE`, `THIRD_PARTY_NOTICES.md` and the four default
+egui fonts' notices in `LICENSE-egui-fonts.txt`. The bundled build adds the
+two SIL OFL texts for its extra fonts. The installer reuses a
 directory a Tauri install recorded, recreates Tauri's shortcuts without its
 AppUserModelID, and asks for a running copy to be closed before replacing it.
 Settings live outside the install directory and survive an uninstall.

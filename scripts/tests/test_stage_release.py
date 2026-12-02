@@ -302,7 +302,9 @@ class StageReleaseTests(unittest.TestCase):
         self.assertFalse(smoke["payloadEmbeddedSignature"])
         self.assertEqual(smoke["payloadVersion"], "0.3.0.0")
         self.assertEqual(smoke["fontBuild"], "system-fonts")
-        self.assertEqual(smoke["licenses"], ["LICENSE", "THIRD_PARTY_NOTICES.md"])
+        self.assertEqual(
+            smoke["licenses"], ["LICENSE", "LICENSE-egui-fonts.txt", "THIRD_PARTY_NOTICES.md"]
+        )
         self.assertEqual(len(extraction_paths), 1)
         self.assertFalse(extraction_paths[0].exists())
 
@@ -387,11 +389,25 @@ class StageReleaseTests(unittest.TestCase):
             stage_release.gui_license_names("bundled-fonts"),
             {
                 "LICENSE",
+                "LICENSE-egui-fonts.txt",
                 "THIRD_PARTY_NOTICES.md",
                 "OFL-NotoSansCJK.txt",
                 "OFL-SourceSerif4.txt",
             },
         )
+
+    def test_both_installed_font_builds_carry_the_default_font_licences(self) -> None:
+        for font_build in stage_release.FONT_BUILDS:
+            directory = self.root / font_build
+            stage_release.copy_gui_licenses(SCRIPT.parents[1], directory, font_build)
+            stage_release.verify_gui_licenses(directory, font_build)
+            notice = directory / "LICENSE-egui-fonts.txt"
+            contents = notice.read_text(encoding="utf-8")
+            for credit in ("Source Foundry", "Google Inc.", "Canonical Ltd.", "John Slegers"):
+                self.assertIn(credit, contents)
+            notice.write_bytes(b"")
+            with self.assertRaisesRegex(stage_release.ReleaseError, "nonempty"):
+                stage_release.verify_gui_licenses(directory, font_build)
 
     def test_gui_names_match_the_installer_build_script_and_tauri_install(self) -> None:
         # An install replaces a 0.3.x Tauri install only while all four places

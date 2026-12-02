@@ -104,8 +104,9 @@ Staging builds `macinmeter-desktop` twice in release, once with its default
 build. Every GUI artifact names its `fontBuild`, and the verifier reads the
 build from the executable's own bytes: the bundled build contains the two
 embedded fonts' PostScript names, the system build neither. It also requires
-the licence texts that build carries: `LICENSE` and `THIRD_PARTY_NOTICES.md`
-for both, plus the two SIL OFL texts for the bundled build.
+the licence texts that build carries. Both include `LICENSE`,
+`THIRD_PARTY_NOTICES.md`, and `LICENSE-egui-fonts.txt` for the four default
+egui fonts. The bundled build adds the two SIL OFL texts for its extra fonts.
 
 The macOS path supports only `aarch64-apple-darwin`. It assembles
 `MacinMeter DR GUI.app` (identifier `com.macinmeter.dr.gui`, executable

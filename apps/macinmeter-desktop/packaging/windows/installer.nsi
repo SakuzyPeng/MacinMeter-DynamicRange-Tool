@@ -168,6 +168,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${MAINBINARYNAME}"
   Delete "$INSTDIR\licenses\LICENSE"
   Delete "$INSTDIR\licenses\THIRD_PARTY_NOTICES.md"
+  Delete "$INSTDIR\licenses\LICENSE-egui-fonts.txt"
   !if "${FONT_BUILD}" == "bundled-fonts"
     !insertmacro RemoveBundledFontLicenses
   !endif
