@@ -125,6 +125,28 @@ class StageReleaseTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
+    def test_cargo_selects_the_named_binary_in_a_shared_target(self) -> None:
+        binary = self.root / "外置缓存" / "release" / "mdrmeter"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"test binary")
+        def artifact(name: str, kind: str, path: Path) -> str:
+            return json.dumps({
+                "reason": "compiler-artifact", "target": {"name": name, "kind": [kind]},
+                "executable": str(path),
+            })
+        messages = [
+            artifact("build-script-build", "custom-build", self.root / "build-script"),
+            artifact("mdrmeter", "bin", binary),
+            '{"reason":"build-finished","success":true}',
+        ]
+        with mock.patch.object(stage_release.subprocess, "run") as cargo:
+            cargo.return_value = SimpleNamespace(returncode=0, stdout="\n".join(messages))
+            result = stage_release.cargo_release_binary(self.root, "macinmeter-cli", "mdrmeter")
+            self.assertEqual(result, binary)
+            cargo.return_value.stdout = messages[0]
+            with self.assertRaisesRegex(stage_release.ReleaseError, "0 executable paths"):
+                stage_release.cargo_release_binary(self.root, "macinmeter-cli", "mdrmeter")
+
     def test_archive_container_is_deterministic_and_preserves_executable(self) -> None:
         payload = self.root / "payload"
         payload.mkdir()

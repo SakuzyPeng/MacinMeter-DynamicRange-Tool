@@ -459,6 +459,45 @@ def verify_cli_archive(
         return smoke_cli(executable, version, fixture, root)
 
 
+def cargo_release_binary(
+    root: Path,
+    package: str,
+    binary: str,
+    *,
+    default_features: bool = True,
+    environment: dict[str, str] | None = None,
+) -> Path:
+    command = [
+        "cargo", "build", "--locked", "--release", "-p", package, "--bin", binary,
+        "--message-format=json-render-diagnostics",
+    ]
+    if not default_features:
+        command.append("--no-default-features")
+    # Cargo writes JSON in UTF-8 even when the Windows console uses another
+    # code page. Leave build diagnostics and progress on the parent's stderr.
+    result = subprocess.run(
+        command, cwd=root, env=environment, stdout=subprocess.PIPE, encoding="utf-8"
+    )
+    if result.returncode:
+        raise ReleaseError(f"Cargo failed to build {binary} (exit {result.returncode})")
+    executables = set()
+    for line in result.stdout.splitlines():
+        message = json.loads(line)
+        if (
+            message.get("reason") == "compiler-artifact"
+            and message["target"]["name"] == binary
+            and message["target"]["kind"] == ["bin"]
+            and message.get("executable")
+        ):
+            executables.add(Path(message["executable"]))
+    if len(executables) != 1:
+        raise ReleaseError(f"Cargo reported {len(executables)} executable paths for {binary}")
+    executable = executables.pop()
+    if not executable.is_file():
+        raise ReleaseError(f"Cargo executable is missing: {executable}")
+    return executable
+
+
 def build_cli_payload(
     root: Path,
     working: Path,
@@ -469,14 +508,8 @@ def build_cli_payload(
     source: dict,
     toolchain: dict,
 ) -> Path:
-    run(
-        ["cargo", "build", "--locked", "--release", "-p", "macinmeter-cli"],
-        cwd=root,
-    )
+    built_binary = cargo_release_binary(root, "macinmeter-cli", "mdrmeter")
     executable_name = "mdrmeter.exe" if target.endswith("-windows-msvc") else "mdrmeter"
-    built_binary = root / "target/release" / executable_name
-    if not built_binary.is_file():
-        raise ReleaseError(f"release CLI was not produced at {built_binary}")
 
     payload = working / "cli-payload"
     payload.mkdir()
@@ -993,27 +1026,20 @@ def copyright_line(root: Path) -> str:
 
 
 def build_gui_executable(
-    root: Path, working: Path, *, target: str, font_build: str
+    root: Path, working: Path, *, font_build: str
 ) -> Path:
-    """Build one font build of the desktop GUI and keep a copy of it.
-
-    Both builds share `target/release`, so each is copied out before the next
-    overwrites it.
-    """
-    command = ["cargo", "build", "--locked", "--release", "-p", GUI_PACKAGE]
-    if require_known_font_build(font_build) == SYSTEM_FONTS:
-        command.append("--no-default-features")
+    """Copy each build before Cargo reuses its output path for the next one."""
     environment = None
     if sys.platform == "darwin":
         environment = dict(
             os.environ, MACOSX_DEPLOYMENT_TARGET=MACOS_MINIMUM_SYSTEM_VERSION
         )
-    run(command, cwd=root, environment=environment)
-    name = GUI_PACKAGE + (".exe" if target.endswith("-windows-msvc") else "")
-    built = root / "target/release" / name
-    if not built.is_file():
-        raise ReleaseError(f"release GUI was not produced at {built}")
-    destination = working / font_build / name
+    built = cargo_release_binary(
+        root, GUI_PACKAGE, GUI_PACKAGE,
+        default_features=require_known_font_build(font_build) == BUNDLED_FONTS,
+        environment=environment,
+    )
+    destination = working / font_build / built.name
     destination.parent.mkdir(parents=True)
     shutil.copyfile(built, destination)
     destination.chmod(0o755)
@@ -1048,9 +1074,7 @@ def build_windows_installer(
         raise ReleaseError(
             f"Windows GUI staging supports {WINDOWS_X64_TARGET} only; found {target}"
         )
-    executable = build_gui_executable(
-        root, working, target=target, font_build=font_build
-    )
+    executable = build_gui_executable(root, working, font_build=font_build)
     licenses = working / f"{font_build}-licenses"
     copy_gui_licenses(root, licenses, font_build)
     destination = (
@@ -1142,9 +1166,7 @@ def build_macos_dmg(
     font_build: str,
 ) -> Path:
     macos_bundle_arch(target)
-    executable = build_gui_executable(
-        root, working, target=target, font_build=font_build
-    )
+    executable = build_gui_executable(root, working, font_build=font_build)
     volume = working / f"{font_build}-volume"
     volume.mkdir()
     make_macos_app(
