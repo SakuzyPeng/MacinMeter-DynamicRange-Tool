@@ -2,6 +2,9 @@
 
 ## v0.4.0 (unreleased) – Desktop GUI / 桌面应用（待发布）
 
+Cancelling a desktop batch keeps finished files available for inspection, copying
+and export. / 桌面版取消批量分析后，已完成的文件仍可查看详情、复制和导出。
+
 The desktop app uses egui. On Apple Silicon and Windows x64, choose bundled
 fonts for consistent report images or system fonts for a smaller download.
 Both editions replace the previous MacinMeter app in its installation directory.

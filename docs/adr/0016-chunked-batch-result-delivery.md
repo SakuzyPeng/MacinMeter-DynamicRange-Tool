@@ -61,6 +61,9 @@ index 校验并恢复 `BatchReport`，也明确让该 adapter 重新承担 O(ite
 交付之后，最终返回 `Cancelled`。因此消费者只有收到成功 completion 后，才能把已
 接收分块视为完整批次。
 
+用户取消时，各 lane 退出后会交付末尾尚未满块的完整文件结果，再返回 `Cancelled`。
+egui 桌面端保留这些文件的详情与原始索引，并在界面标记批次已取消。
+
 ### 4. 不保留旧 Rust 执行 API，保留用户可见契约
 
 不提供旧的 `run_batch(request, control) -> BatchReport` 兼容入口，也不增加第二个

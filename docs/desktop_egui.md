@@ -86,7 +86,10 @@ honours:
 - **Progress**. Events update shared state and request a deferred repaint. The
   batch sink transfers each owned chunk into `BatchDetailStore` and publishes
   lightweight rows by discovery index. The UI drains the rows together with
-  the terminal state. Cancellation or a task error clears any partial rows.
+  the terminal state. On cancellation the window retains the finished file
+  outcomes in discovery order, including the last short chunk. The summary
+  shows how many files have results out of the discovered total. Detail,
+  copy and image export use those results until the next analysis or clear.
 
 ### Exactness
 
@@ -95,6 +98,9 @@ honours:
   `mdrmeter --format json --output` for the same envelope. The worker flushes
   a unique temporary file in the destination directory before replacing the
   chosen path. Opening the structured-result view also prepares JSON on a worker.
+  For a cancelled batch with retained files, the desktop export extends the
+  cancellation error envelope with `totalFiles` and `completedItems`. Each
+  entry contains its original discovery `index` and complete `item` outcome.
 - **Displayed values**: dBFS, precise DR and duration follow the CLI renderer's
   rules, not JavaScript `toFixed` on re-parsed numbers. The rules are copied
   into `src/format.rs` with the CLI's own test vectors. Moving them to one

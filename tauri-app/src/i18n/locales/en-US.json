@@ -70,6 +70,7 @@
   "result.noAggregate": "Track DR unavailable",
   "result.partial": "Partially succeeded",
   "result.summary": "{{total}} item(s) · {{succeeded}} succeeded · {{failed}} failed",
+  "result.cancelledSummary": "Batch cancelled · Kept {{completed}} of {{total}} results · {{succeeded}} succeeded · {{failed}} failed",
   "result.warningCount": "{{count}} warning(s)",
   "table.channel": "Channel",
   "table.rounded": "Display DR",

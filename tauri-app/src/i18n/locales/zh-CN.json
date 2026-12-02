@@ -70,6 +70,7 @@
   "result.noAggregate": "没有可用的 Track DR",
   "result.partial": "部分成功",
   "result.summary": "共 {{total}} 项 · {{succeeded}} 成功 · {{failed}} 失败",
+  "result.cancelledSummary": "批次已取消 · 已保留 {{completed}}/{{total}} 项 · {{succeeded}} 成功 · {{failed}} 失败",
   "result.warningCount": "{{count}} 条警告",
   "table.channel": "通道",
   "table.rounded": "显示 DR",

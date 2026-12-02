@@ -12,10 +12,11 @@
 use crate::progress::BatchProgress;
 use macinmeter::{
     AnalysisError, AnalysisEvent, AnalysisReport, AnalysisStage, AnalyzeRequest, Application,
-    ApplicationJob, BatchChunk, BatchCompletion, BatchDetailStore, BatchListItem, BatchRequest,
-    CancellationToken, ErrorCode, NoopProgressSink, PhaseTimings, ProgressSink,
+    ApplicationJob, BatchChunk, BatchCompletion, BatchDetailStore, BatchItem, BatchListItem,
+    BatchRequest, CancellationToken, ErrorCode, NoopProgressSink, PhaseTimings, ProgressSink,
 };
 use std::{
+    collections::BTreeMap,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
@@ -58,7 +59,23 @@ pub enum JobResult {
         completion: BatchCompletion,
         details: BatchDetailStore,
     },
+    CancelledBatch {
+        error: AnalysisError,
+        total_files: usize,
+        items: BTreeMap<usize, Arc<BatchItem>>,
+    },
     Error(AnalysisError),
+}
+
+impl JobResult {
+    pub fn batch_detail(&self, index: usize) -> Result<Arc<BatchItem>, String> {
+        let detail = match self {
+            Self::Batch { details, .. } => details.detail(index).map_err(|err| err.to_string())?,
+            Self::CancelledBatch { items, .. } => items.get(&index).cloned(),
+            _ => None,
+        };
+        detail.ok_or_else(|| format!("batch detail for result {index} is missing"))
+    }
 }
 
 #[derive(Debug)]
@@ -269,20 +286,41 @@ fn execute(
                 (sink.wake)();
                 Ok(())
             };
-            let (completion, timings) = if timing {
-                let (completion, timings) = job.run_batch_timed(request, &chunks, sink)?;
-                (completion, Some(timings))
+            let outcome = if timing {
+                job.run_batch_timed(request, &chunks, sink)
+                    .map(|(completion, timings)| (completion, Some(timings)))
             } else {
-                (job.run_batch(request, &chunks, sink)?, None)
+                job.run_batch(request, &chunks, sink)
+                    .map(|completion| (completion, None))
             };
-            details.finish(completion)?;
-            Ok((
-                JobResult::Batch {
-                    completion,
-                    details,
-                },
-                timings,
-            ))
+            match outcome {
+                Ok((completion, timings)) => {
+                    details.finish(completion)?;
+                    Ok((
+                        JobResult::Batch {
+                            completion,
+                            details,
+                        },
+                        timings,
+                    ))
+                }
+                Err(error) if error.code == ErrorCode::Cancelled => {
+                    let items = details.into_indexed_details()?;
+                    if items.is_empty() {
+                        return Err(error);
+                    }
+                    let total_files = lock(&sink.state).progress.total();
+                    Ok((
+                        JobResult::CancelledBatch {
+                            error,
+                            total_files,
+                            items,
+                        },
+                        None,
+                    ))
+                }
+                Err(error) => Err(error),
+            }
         }
     }
 }
@@ -437,8 +475,8 @@ mod tests {
         let plain = wait(&plain).0;
         assert!(timed.timings.is_some());
         assert_eq!(
-            crate::export::envelope(&timed.result).unwrap(),
-            crate::export::envelope(&plain.result).unwrap()
+            crate::export::document(&timed.result).unwrap(),
+            crate::export::document(&plain.result).unwrap()
         );
     }
 

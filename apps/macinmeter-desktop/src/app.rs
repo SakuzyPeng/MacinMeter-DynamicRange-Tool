@@ -241,12 +241,10 @@ impl Results {
     }
 
     fn detail(&self, key: usize) -> Result<Arc<BatchItem>, String> {
-        if let Some(JobResult::Batch { details, .. }) = self.result.as_deref()
-            && let Some(detail) = details.detail(key).map_err(|error| error.to_string())?
-        {
-            return Ok(detail);
-        }
-        Err(format!("batch detail for result {key} is missing"))
+        self.result
+            .as_deref()
+            .ok_or("batch is still running")?
+            .batch_detail(key)
     }
 
     fn entry_markdown(
@@ -288,7 +286,7 @@ impl Results {
                     BatchItemSummaryOutcome::Failure { .. } => None,
                 })
                 .sum(),
-            JobResult::Error(_) => 0.0,
+            JobResult::CancelledBatch { .. } | JobResult::Error(_) => 0.0,
         }
     }
 }
@@ -660,6 +658,13 @@ impl MeterApp {
             )
         });
         let status = match &result {
+            JobResult::CancelledBatch {
+                items, total_files, ..
+            } => {
+                #[allow(clippy::cast_precision_loss, reason = "only drives a progress bar")]
+                let fraction = items.len() as f32 / *total_files as f32;
+                Status::new("status.cancelled").progress(fraction)
+            }
             JobResult::Error(error) if error.code == ErrorCode::Cancelled => {
                 Status::new("status.cancelled").progress(1.0)
             }
@@ -691,9 +696,13 @@ impl MeterApp {
                 completion.summary.succeeded,
                 completion.summary.failed,
             )),
+            JobResult::CancelledBatch { .. } => self.summary,
             _ => None,
         };
-        let batch = matches!(result, JobResult::Batch { .. });
+        let batch = matches!(
+            result,
+            JobResult::Batch { .. } | JobResult::CancelledBatch { .. }
+        );
         self.timings = timings.map(|timings| (timings, batch));
         if !batch {
             self.results.rows.clear();
@@ -1590,12 +1599,21 @@ impl MeterApp {
             );
         }
         if let Some((total, succeeded, failed)) = self.summary {
+            let key = if matches!(
+                self.results.result.as_deref(),
+                Some(JobResult::CancelledBatch { .. })
+            ) {
+                "result.cancelledSummary"
+            } else {
+                "result.summary"
+            };
             ui.label(
                 RichText::new(tf(
                     self.language,
-                    "result.summary",
+                    key,
                     &[
                         ("total", &total),
+                        ("completed", &(succeeded + failed)),
                         ("succeeded", &succeeded),
                         ("failed", &failed),
                     ],
@@ -1759,7 +1777,7 @@ impl MeterApp {
         let raw_json = self.raw_json.get_or_insert_with(|| {
             let result = Arc::clone(result);
             let pending = export::start(Self::job_wake(context), move || {
-                let envelope = export::envelope(&result)?;
+                let envelope = export::document(&result)?;
                 let text =
                     serde_json::to_string_pretty(&envelope).map_err(|error| error.to_string())?;
                 Ok(text.lines().map(str::to_owned).collect())
@@ -2112,7 +2130,7 @@ mod tests {
                 .analyze_file(AnalyzeRequest::new(fixture("full_scale_clipping.wav")))
                 .unwrap(),
         ));
-        let envelope = export::envelope(&result).unwrap();
+        let envelope = export::document(&result).unwrap();
         let directory = tempfile::tempdir().unwrap();
         let target = directory.path().join("result.json");
         let mut app = MeterApp::with_language(Language::English);
@@ -2154,7 +2172,7 @@ mod tests {
         export::write_json(&target, &result).unwrap();
         assert_eq!(
             std::fs::read_to_string(&target).unwrap(),
-            serde_json::to_string_pretty(&export::envelope(&result).unwrap()).unwrap()
+            serde_json::to_string_pretty(&export::document(&result).unwrap()).unwrap()
         );
         assert_eq!(std::fs::read(&existing).unwrap(), b"unrelated file");
         let folder_target = directory.path().join("folder.json");
@@ -2216,6 +2234,94 @@ mod tests {
         app.analyze_or_cancel(&egui::Context::default());
         wait_for_analysis(&mut app);
         app
+    }
+
+    #[test]
+    fn cancelling_a_visible_batch_keeps_its_results_and_exportable_details() {
+        let folder = tempfile::tempdir().unwrap();
+        let total = 48;
+        for index in 0..total {
+            let fixture_name = if index == 2 {
+                "fake_audio.wav"
+            } else {
+                "tiny_duration.wav"
+            };
+            std::fs::copy(
+                fixture(fixture_name),
+                folder.path().join(format!("track-{index:02}.wav")),
+            )
+            .unwrap();
+        }
+        let mut app = MeterApp::with_language(Language::English);
+        app.application = Application::with_budget(macinmeter::ExecutionBudget::serial());
+        // Step the worker at each wake so cancellation lands at the first visible chunk.
+        let (notify, events) = std::sync::mpsc::sync_channel(0);
+        app.job = Some(AnalysisJob::start(
+            &app.application,
+            Request::Batch {
+                inputs: vec![folder.path().into()],
+                recursive: false,
+            },
+            true,
+            total,
+            Arc::new(move || {
+                let _ = notify.send(());
+            }),
+        ));
+        let context = egui::Context::default();
+        while app.job.is_some() {
+            events.recv_timeout(Duration::from_secs(10)).unwrap();
+            app.poll_job();
+            if app.job.is_some() && !app.cancelling && !app.results.rows.is_empty() {
+                app.analyze_or_cancel(&context);
+            }
+        }
+        let kept = macinmeter::BatchChunk::MAX_ITEMS;
+        assert_eq!(app.status.key, "status.cancelled");
+        assert_eq!(app.summary, Some((total, kept - 1, 1)));
+        app.refresh_order();
+        assert!(app.order.iter().copied().eq(0..kept));
+        app.toggle_detail(0);
+        assert!(expanded_report(&app.detail, 0).is_some());
+        let markdown = app.all_markdown().unwrap();
+        assert!(markdown.contains("track-07.wav"));
+        assert!(!markdown.contains("track-08.wav"));
+
+        let result = app.results.result.clone().unwrap();
+        let json_path = folder.path().join("retained.json");
+        export::write_json(&json_path, &result).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(json_path).unwrap()).unwrap();
+        assert_eq!(json["kind"], "error");
+        assert_eq!(json["data"]["code"], "cancelled");
+        assert_eq!(json["totalFiles"], total);
+        assert_eq!(json["completedItems"].as_array().unwrap().len(), kept);
+        for &key in &app.order {
+            let entry = &json["completedItems"][key];
+            assert_eq!(entry["index"], key);
+            let expected = serde_json::to_vec(app.results.detail(key).unwrap().as_ref()).unwrap();
+            assert_eq!(
+                entry["item"],
+                serde_json::from_slice::<serde_json::Value>(&expected).unwrap()
+            );
+        }
+        let svg_path = folder.path().join("retained.svg");
+        let prepared = export::prepare_images(
+            result,
+            app.image_view(),
+            app.order.clone(),
+            ImageFormat::Svg,
+            "retained.svg".into(),
+        )
+        .unwrap();
+        prepared.write(&svg_path, |_| {}).unwrap();
+        assert!(
+            std::fs::read_to_string(svg_path)
+                .unwrap()
+                .contains("track-07.wav")
+        );
+        app.clear_all();
+        assert!(app.results.result.is_none() && app.results.rows.is_empty());
     }
 
     fn wait_for_image(app: &mut MeterApp, context: &egui::Context) {

@@ -8,7 +8,8 @@ use crate::{
     jobs::{JobResult, Wake},
     report_image::{self, ImageEntry, ImageFormat},
 };
-use macinmeter::{BatchItemOutcome, WireEnvelope};
+use macinmeter::{BatchChunkItem, BatchItemOutcome, WireEnvelope};
+use serde::Serialize;
 use std::{
     io::{BufWriter, Write},
     ops::Range,
@@ -57,21 +58,52 @@ pub fn poll<T>(pending: &Pending<T>) -> Option<Result<T, String>> {
     }
 }
 
-pub fn envelope(result: &JobResult) -> Result<WireEnvelope, String> {
-    match result {
-        JobResult::Analysis(report) => Ok(WireEnvelope::analysis(report.as_ref().clone())),
-        JobResult::Batch { details, .. } => details
-            .report()
-            .map(WireEnvelope::batch)
-            .map_err(|error| error.to_string()),
-        JobResult::Error(error) => Ok(WireEnvelope::error(error.clone())),
-    }
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ExportDocument {
+    Report(WireEnvelope),
+    CancelledBatch {
+        #[serde(flatten)]
+        envelope: WireEnvelope,
+        #[serde(rename = "totalFiles")]
+        total_files: usize,
+        #[serde(rename = "completedItems")]
+        completed_items: Vec<BatchChunkItem>,
+    },
+}
+
+pub fn document(result: &JobResult) -> Result<ExportDocument, String> {
+    let envelope = match result {
+        JobResult::Analysis(report) => WireEnvelope::analysis(report.as_ref().clone()),
+        JobResult::Batch { details, .. } => {
+            WireEnvelope::batch(details.report().map_err(|error| error.to_string())?)
+        }
+        JobResult::CancelledBatch {
+            error,
+            total_files,
+            items,
+        } => {
+            return Ok(ExportDocument::CancelledBatch {
+                envelope: WireEnvelope::error(error.clone()),
+                total_files: *total_files,
+                completed_items: items
+                    .iter()
+                    .map(|(&index, item)| BatchChunkItem {
+                        index,
+                        item: item.as_ref().clone(),
+                    })
+                    .collect(),
+            });
+        }
+        JobResult::Error(error) => WireEnvelope::error(error.clone()),
+    };
+    Ok(ExportDocument::Report(envelope))
 }
 
 pub fn write_json(path: &Path, result: &JobResult) -> Result<(), String> {
-    let envelope = envelope(result)?;
+    let document = document(result)?;
     write_atomically(path, |writer| {
-        serde_json::to_writer_pretty(writer, &envelope).map_err(|error| error.to_string())
+        serde_json::to_writer_pretty(writer, &document).map_err(|error| error.to_string())
     })
 }
 
@@ -127,11 +159,8 @@ fn image_entry(result: &JobResult, view: &ImageView, key: usize) -> Result<Image
             error.display_path.as_deref().unwrap_or(&view.fallback_path),
             Err(error),
         )),
-        JobResult::Batch { details, .. } => {
-            let item = details
-                .detail(key)
-                .map_err(|error| error.to_string())?
-                .ok_or_else(|| format!("batch detail for result {key} is missing"))?;
+        JobResult::Batch { .. } | JobResult::CancelledBatch { .. } => {
+            let item = result.batch_detail(key)?;
             Ok(match &item.outcome {
                 BatchItemOutcome::Success { report } => entry(&item.display_path, Ok(report)),
                 BatchItemOutcome::Failure { error } => entry(&item.display_path, Err(error)),

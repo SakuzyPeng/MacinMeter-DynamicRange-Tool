@@ -307,6 +307,15 @@ impl BatchDetailStore {
             .completion)
     }
 
+    /// Take ownership of the delivered details, including sparse indices when
+    /// a caller keeps individual file results after cancelling a batch.
+    pub fn into_indexed_details(self) -> Result<BTreeMap<usize, Arc<BatchItem>>, AnalysisError> {
+        self.state
+            .into_inner()
+            .map(|state| state.items)
+            .map_err(|_| batch_detail_store_error("batch detail store is poisoned"))
+    }
+
     /// Clone every detail only when an adapter explicitly needs the stable
     /// schema-4 batch document.
     pub fn report(&self) -> Result<BatchReport, AnalysisError> {
@@ -686,17 +695,19 @@ impl BatchRunner {
 
         // Cancellation is decided after every lane has joined. Reporting it
         // earlier would return while in-flight items were still decoding.
-        if control.cancellation.is_cancelled() {
-            return Err(AnalysisError::cancelled());
-        }
+        let cancelled = control.cancellation.is_cancelled();
         if let Some(error) = failure
             .into_inner()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
         {
-            return Err(error);
+            return Err(if cancelled {
+                AnalysisError::cancelled()
+            } else {
+                error
+            });
         }
 
-        let completion = output.finish(files.len())?;
+        let completion = output.finish(files.len(), cancelled)?;
         let BatchSummary {
             succeeded, failed, ..
         } = completion.summary;
@@ -869,19 +880,27 @@ impl<'a> BatchChunkEmitter<'a> {
         }
     }
 
-    fn finish(self, expected: usize) -> Result<BatchCompletion, AnalysisError> {
+    fn finish(self, expected: usize, cancelled: bool) -> Result<BatchCompletion, AnalysisError> {
         let state = self
             .state
             .into_inner()
             .map_err(|_| batch_stream_error("batch chunk buffer is poisoned"))?;
-        if state.published != expected {
+        if !cancelled && state.published != expected {
             return Err(unclaimed_item_error(state.published, expected));
         }
-        if !state.pending.is_empty() {
+        // Offer every final file outcome, even if cancellation stopped the
+        // batch before the tail filled. Cancellation keeps terminal precedence.
+        let delivery = if state.pending.is_empty() {
+            Ok(())
+        } else {
             self.sink.emit(BatchChunk {
                 items: state.pending,
-            })?;
+            })
+        };
+        if cancelled {
+            return Err(AnalysisError::cancelled());
         }
+        delivery?;
         let summary = BatchSummary {
             total: state.published,
             succeeded: state.succeeded,
@@ -1555,6 +1574,91 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn cancellation_delivers_finished_files_in_the_tail_without_a_batch_completion() {
+        let directory = fake_batch(BatchChunk::MAX_ITEMS + 3);
+        std::fs::copy(
+            fixture("tiny_duration.wav"),
+            directory.path().join("0000.wav"),
+        )
+        .unwrap();
+        for keep in [1, BatchChunk::MAX_ITEMS + 1] {
+            let token = CancellationToken::new();
+            let store = BatchDetailStore::new();
+            let chunks = |chunk: BatchChunk| store.store_chunk(chunk).map(|_| ());
+            let progress = |event: AnalysisEvent| match event {
+                AnalysisEvent::FileFinished { index, .. } if index + 1 == keep => token.cancel(),
+                AnalysisEvent::BatchFinished { .. } => {
+                    panic!("cancelled batch reported completion")
+                }
+                _ => {}
+            };
+            let error = runner_for(1)
+                .run(
+                    BatchRequest::new(vec![directory.path().into()], false),
+                    &chunks,
+                    &ExecutionControl::new(&token, &progress),
+                )
+                .unwrap_err();
+            assert_eq!(error.code, ErrorCode::Cancelled);
+            assert!(store.report().is_err());
+            let items = store.into_indexed_details().unwrap();
+            assert!(items.keys().copied().eq(0..keep));
+            assert!(matches!(
+                items[&0].outcome,
+                BatchItemOutcome::Success { .. }
+            ));
+            assert!(
+                items
+                    .values()
+                    .skip(1)
+                    .all(|item| matches!(item.outcome, BatchItemOutcome::Failure { .. }))
+            );
+        }
+    }
+
+    #[test]
+    fn cancellation_keeps_a_later_lane_result_at_its_original_index() {
+        let directory = tempfile::tempdir().unwrap();
+        for name in ["0000.wav", "0001.wav"] {
+            std::fs::copy(fixture("tiny_duration.wav"), directory.path().join(name)).unwrap();
+        }
+        let token = CancellationToken::new();
+        let (resume, waiting) = channel();
+        let waiting = Mutex::new(waiting);
+        let progress = |event: AnalysisEvent| match event {
+            AnalysisEvent::FileStarted { index: 0, .. } => {
+                waiting
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .unwrap();
+            }
+            AnalysisEvent::FileFinished {
+                index: 1,
+                success: true,
+                ..
+            } => {
+                token.cancel();
+                resume.send(()).unwrap();
+            }
+            _ => {}
+        };
+        let store = BatchDetailStore::new();
+        let chunks = |chunk: BatchChunk| store.store_chunk(chunk).map(|_| ());
+        let error = runner_for(2)
+            .run(
+                BatchRequest::new(vec![directory.path().into()], false),
+                &chunks,
+                &ExecutionControl::new(&token, &progress),
+            )
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Cancelled);
+        let items = store.into_indexed_details().unwrap();
+        assert!(items.keys().copied().eq([1]));
+        assert!(items[&1].display_path.ends_with("0001.wav"));
     }
 
     #[test]
