@@ -438,25 +438,31 @@ mod tests {
 
     #[test]
     fn a_file_job_returns_exactly_the_application_report() {
-        let path = fixture("native-alac-v1/alac16-mono-44100.m4a");
-        let application = Application::new();
-        let job = AnalysisJob::start(
-            &application,
-            Request::File(path.clone()),
-            false,
-            1,
-            no_wake(),
-        );
-        let (finished, rows, _) = wait(&job);
-        let direct = Application::new()
-            .analyze_file(AnalyzeRequest::new(path))
-            .unwrap();
-        let JobResult::Analysis(report) = finished.result else {
-            panic!("a file job must return a single analysis report");
-        };
-        assert_eq!(*report, direct);
-        assert!(rows.is_empty());
-        assert!(finished.timings.is_none());
+        for file in [
+            "native-alac-v1/alac16-mono-44100.m4a",
+            "native-apac-v1/stereo.m4a",
+            "native-apac-v1/hoa1.caf",
+        ] {
+            let path = fixture(file);
+            let application = Application::new();
+            let job = AnalysisJob::start(
+                &application,
+                Request::File(path.clone()),
+                false,
+                1,
+                no_wake(),
+            );
+            let (finished, rows, _) = wait(&job);
+            let direct = Application::new()
+                .analyze_file(AnalyzeRequest::new(path))
+                .unwrap();
+            let JobResult::Analysis(report) = finished.result else {
+                panic!("a file job must return a single analysis report");
+            };
+            assert_eq!(*report, direct);
+            assert!(rows.is_empty());
+            assert!(finished.timings.is_none());
+        }
     }
 
     #[test]

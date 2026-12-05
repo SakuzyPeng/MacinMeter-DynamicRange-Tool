@@ -324,7 +324,7 @@ fn analyze_json_stdout_is_machine_clean_and_schema_versioned() {
 
     assert_code(&output, 0);
     let value = parse_stdout_json(&output);
-    assert_eq!(value["schemaVersion"], 4);
+    assert_eq!(value["schemaVersion"], macinmeter::WIRE_SCHEMA_VERSION);
     assert_eq!(value["toolVersion"], env!("CARGO_PKG_VERSION"));
     assert_eq!(value["kind"], "analysis");
     let algorithm = &value["data"]["analysis"]["algorithm"];
@@ -335,7 +335,7 @@ fn analyze_json_stdout_is_machine_clean_and_schema_versioned() {
     assert_eq!(value["data"]["analysis"]["framesSeen"], 441);
     assert!(
         value["data"]["analysis"]["aggregates"]["track"]["drDb"].is_number(),
-        "schema v4 exposes the track aggregate under analysis.aggregates.track"
+        "the wire report exposes the track aggregate under analysis.aggregates.track"
     );
     assert!(
         value["data"]["analysis"]["channels"][0]["outcome"]["measurement"]["loudWindowRms"]
@@ -504,6 +504,54 @@ fn alac_m4a_stdout_and_mp4_output_file_use_the_shared_application_report() {
 }
 
 #[test]
+fn apac_single_and_batch_reports_use_the_valid_audio_timeline() {
+    let input = fixture("native-apac-v1/stereo.m4a");
+    let single = run([
+        "analyze".as_ref(),
+        input.as_os_str(),
+        "--format".as_ref(),
+        "json".as_ref(),
+    ]);
+    assert_code(&single, 0);
+    let report = parse_stdout_json(&single);
+    assert_eq!(report["data"]["source"]["codec"], "apac");
+    assert_eq!(report["data"]["analysis"]["framesSeen"], 7099);
+    assert!(stderr(&single).contains("[0] analyzing"));
+
+    let dir = tempfile::tempdir().unwrap();
+    fs::copy(
+        fixture("native-apac-v1/stereo.caf"),
+        dir.path().join("track.CAF"),
+    )
+    .unwrap();
+    let mut bad = fs::read(fixture("native-apac-v1/hoa1.caf")).unwrap();
+    // The HOA late-tail vector ends mid-field, with the packet table intact.
+    *bad.last_mut().unwrap() = 4;
+    fs::write(dir.path().join("bad.caf"), bad).unwrap();
+    let out = dir.path().join("report.json");
+    let batch = run([
+        "batch".as_ref(),
+        dir.path().as_os_str(),
+        "--format".as_ref(),
+        "json".as_ref(),
+        "--output".as_ref(),
+        out.as_os_str(),
+    ]);
+    assert_code(&batch, 3);
+    assert!(batch.stdout.is_empty());
+    let doc: Value = serde_json::from_slice(&fs::read(out).unwrap()).unwrap();
+    assert_eq!(doc["schemaVersion"], macinmeter::WIRE_SCHEMA_VERSION);
+    assert_eq!(doc["data"]["summary"]["succeeded"], 1);
+    let items = doc["data"]["items"].as_array().unwrap();
+    assert_eq!(items[0]["outcome"]["error"]["code"], "decode_failed");
+    assert!(items[0]["outcome"].get("report").is_none());
+    assert_eq!(
+        items[1]["outcome"]["report"]["analysis"],
+        report["data"]["analysis"]
+    );
+}
+
+#[test]
 fn extensible_integer_and_float_json_match_their_classic_twins() {
     for twin in ["pcm-s24-stereo-mask", "float64-stereo-mask"] {
         let classic = fixture(&format!("native-pcm-extensible-v1/{twin}-classic.wav"));
@@ -525,8 +573,16 @@ fn extensible_integer_and_float_json_match_their_classic_twins() {
 
         let mut classic_json = parse_stdout_json(&classic_output);
         let mut extensible_json = parse_stdout_json(&extensible_output);
-        assert_eq!(classic_json["schemaVersion"], 4, "{twin}");
-        assert_eq!(extensible_json["schemaVersion"], 4, "{twin}");
+        assert_eq!(
+            classic_json["schemaVersion"],
+            macinmeter::WIRE_SCHEMA_VERSION,
+            "{twin}"
+        );
+        assert_eq!(
+            extensible_json["schemaVersion"],
+            macinmeter::WIRE_SCHEMA_VERSION,
+            "{twin}"
+        );
         classic_json["data"]["source"]["displayPath"] = Value::String("<twin>".to_owned());
         extensible_json["data"]["source"]["displayPath"] = Value::String("<twin>".to_owned());
         assert_eq!(

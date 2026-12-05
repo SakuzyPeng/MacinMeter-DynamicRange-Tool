@@ -120,8 +120,9 @@ mdrmeter completions zsh > "${fpath[1]}/_mdrmeter"
 | FLAC | 原生 FLAC 文件 |
 | AIFF | 8/16/24/32-bit 整数 |
 | `.m4a` / `.mp4` 里的 Apple Lossless | 16/24-bit，1–8 声道 |
+| `.caf`、`.m4a`、`.mp4` 里的 Apple Positional Audio Codec（APAC） | MacinDecode SQ 解码，支持 CAC、22.2 声道及最高四阶 HOA |
 
-文件夹扫描会寻找 `.wav`、`.wave`、`.flac`、`.aif`、`.aiff`、`.m4a` 与 `.mp4`。
+文件夹扫描会寻找 `.wav`、`.wave`、`.flac`、`.aif`、`.aiff`、`.caf`、`.m4a` 与 `.mp4`。
 其他后缀的受支持文件，只要直接传入路径同样可以分析，因为识别依据是文件内容而不是
 文件名。
 

@@ -14,7 +14,7 @@ The backend exposes:
 | `run_analysis` | analyze one explicit file |
 | `run_batch` | analyze discovered inputs, stream lightweight summaries, and return a retained result ID plus completion counts |
 | `get_batch_item_detail` | return exactly one retained item selected by stable index |
-| `get_batch_report` | explicitly materialize the stable schema-4 batch envelope for a whole-result operation |
+| `get_batch_report` | explicitly materialize the stable schema-5 batch envelope for a whole-result operation |
 | `release_batch_results` | release one completed native result session |
 | `discover_inputs` | expand files/directories in stable order under a cancellable `jobId` |
 | `cancel_job` | cancel exactly one caller-generated `jobId` |
@@ -54,7 +54,7 @@ Directory previews are jobs too. Reselecting, clearing, or starting analysis
 cancels an outstanding preview before continuing, so it cannot race a batch
 directory walk.
 
-Analysis responses and explicitly materialized batch documents use schema 4 of
+Analysis responses and explicitly materialized batch documents use schema 5 of
 the same versioned `WireEnvelope` as CLI JSON. The runtime batch completion and
 list-summary DTOs are not exported documents. The analysis payload exposes
 `analysis.aggregates.track`, separate
@@ -70,7 +70,7 @@ preferences stay in TypeScript and never enter the analysis request.
 The application core no longer returns or retains a complete `BatchReport`.
 That type remains a wire-document compatibility boundary. Tauri returns only a
 result ID plus completion metadata, fetches one full item when its Details
-button is selected, and materializes the original schema-4 batch envelope only
+button is selected, and materializes the original schema-5 batch envelope only
 for explicit whole-result operations such as JSON export. Native sessions are
 released when results are cleared and at most eight abandoned sessions can be
 retained. The egui prototype owns its detail store directly. See

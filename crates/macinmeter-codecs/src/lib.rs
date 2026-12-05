@@ -5,8 +5,7 @@
 //! Every route is identified by content rather than by file extension, and each
 //! one is a decode path the product has explicitly accepted: WAV linear
 //! integer/IEEE float PCM, FLAC, AIFF integer PCM, and a constrained MP4/M4A
-//! ALAC route. Anything outside those is refused with a structured reason, not
-//! approximated.
+//! ALAC route, plus APAC in CAF or MP4/M4A through MacinDecode.
 //!
 //! All routes present the same `Data / Eof / Error` boundary, deliver finite
 //! interleaved `f64`, and commit in input order, whether the route decodes
@@ -16,6 +15,7 @@
 //! facade and is published so those public types resolve; most callers want the
 //! facade instead.
 
+mod apac;
 mod capability;
 mod codec;
 mod container;
@@ -51,7 +51,7 @@ mod tests;
 pub mod dev {
     use crate::{
         container::{ContainerSignature, identify_container, inspect_aiff, inspect_wave},
-        isobmff::inspect_isobmff_alac,
+        isobmff::inspect_isobmff,
     };
     use macinmeter_domain::AnalysisError;
     use std::{io::Cursor, path::Path};
@@ -68,8 +68,8 @@ pub mod dev {
         match identify_container(&mut cursor, path)? {
             ContainerSignature::Wave => inspect_wave(&mut cursor, path).map(|_| ()),
             ContainerSignature::Aiff => inspect_aiff(&mut cursor, path).map(|_| ()),
-            ContainerSignature::Flac => Ok(()),
-            ContainerSignature::Mp4 => inspect_isobmff_alac(&mut cursor, path).map(|_| ()),
+            ContainerSignature::Flac | ContainerSignature::Caf => Ok(()),
+            ContainerSignature::Mp4 => inspect_isobmff(&mut cursor, path).map(|_| ()),
         }
     }
 }

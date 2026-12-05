@@ -14,6 +14,9 @@ FFmpeg installation. Both corpora record hashes, format geometry, PCM
 fingerprints, provenance, and deterministic regeneration instructions in their
 manifests and READMEs.
 
+[`native-apac-v1/`](native-apac-v1/README.md) contains CAF and MP4 APAC,
+a Float32 WAV oracle, and spatial streams that exercise the channel limits.
+
 `malformed-media-v1/` is the fixed malformed/mutation regression corpus from
 ADR-0003 §8: deterministic byte-level derivations of the three native fixture
 corpora whose recorded structured failures gate the decoder against panics,

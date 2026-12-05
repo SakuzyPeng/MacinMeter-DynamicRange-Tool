@@ -17,6 +17,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod apac;
+
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 struct TestFile(PathBuf);
@@ -233,7 +235,7 @@ struct PcmSourceContractCase {
     codec: SourceCodec,
     sample_rate: u32,
     channels: u16,
-    bits_per_sample: u32,
+    bits_per_sample: Option<u32>,
     expected_frames: u64,
     expected_samples: Vec<f64>,
     normalized_pcm_sha256: String,
@@ -271,8 +273,7 @@ fn assert_pcm_source_contract(case: PcmSourceContractCase) {
         case.name
     );
     assert_eq!(
-        opened.source.bits_per_sample,
-        Some(case.bits_per_sample),
+        opened.source.bits_per_sample, case.bits_per_sample,
         "{} source bit depth",
         case.name
     );
@@ -544,7 +545,7 @@ fn extensions_are_discovery_only_and_exclude_aifc() {
     assert_eq!(
         stable,
         [
-            "wav", "wave", "wav", "wave", "flac", "aif", "aiff", "m4a", "mp4"
+            "wav", "wave", "wav", "wave", "flac", "aif", "aiff", "m4a", "mp4", "m4a", "mp4", "caf"
         ]
     );
     assert!(!stable.contains(&"aifc"));
@@ -612,6 +613,8 @@ fn capability_catalog_keeps_planned_routes_out_of_discovery() {
             ("flac", "flac"),
             ("aiff", "pcm_integer"),
             ("mp4", "alac"),
+            ("mp4", "apac"),
+            ("caf", "apac"),
         ])
     );
 }
@@ -644,6 +647,7 @@ fn stable_catalog_identifiers_match_the_domain_enum_serialization() {
         ContainerFormat::Flac,
         ContainerFormat::Aiff,
         ContainerFormat::Mp4,
+        ContainerFormat::Caf,
     ]
     .iter()
     .map(|value| {
@@ -659,6 +663,7 @@ fn stable_catalog_identifiers_match_the_domain_enum_serialization() {
         SourceCodec::PcmFloat,
         SourceCodec::Flac,
         SourceCodec::Alac,
+        SourceCodec::Apac,
     ]
     .iter()
     .map(|value| {
@@ -1012,7 +1017,7 @@ fn alac_route_rejects_a_non_alac_sample_entry_by_codec_identity() {
     assert!(
         error
             .message
-            .contains("audio codec is outside the stable ALAC route"),
+            .contains("audio codec is outside the supported ALAC and APAC routes"),
         "{error}"
     );
     assert_eq!(
@@ -1038,7 +1043,7 @@ fn non_alac_codec_identity_outranks_alac_specific_edit_validation() {
     assert!(
         error
             .message
-            .contains("audio codec is outside the stable ALAC route"),
+            .contains("audio codec is outside the supported ALAC and APAC routes"),
         "{error}"
     );
     assert_eq!(error.details.as_deref(), Some("sample_entry=mp4a"));
@@ -1050,7 +1055,11 @@ fn alac_backend_metadata_must_match_the_validated_container() {
 
     let path = alac_fixture_path("alac16-stereo-48000-multipacket.m4a");
     let mut file = fs::File::open(&path).unwrap();
-    let validated = crate::isobmff::inspect_isobmff_alac(&mut file, &path).unwrap();
+    let crate::isobmff::IsoBmffAudio::Alac(validated) =
+        crate::isobmff::inspect_isobmff(&mut file, &path).unwrap()
+    else {
+        panic!("expected an ALAC track")
+    };
     let valid_parameters = || {
         let mut parameters = CodecParameters::new();
         parameters
@@ -1160,7 +1169,7 @@ fn declared_native_matrix_passes_the_shared_pcm_source_contract() {
             codec: SourceCodec::PcmInteger,
             sample_rate: 48_000,
             channels: 2,
-            bits_per_sample: bits,
+            bits_per_sample: Some(bits),
             expected_frames: 4,
             expected_samples: expected_samples.clone(),
             normalized_pcm_sha256: product_fixture_pcm_sha256(wave_name),
@@ -1175,7 +1184,7 @@ fn declared_native_matrix_passes_the_shared_pcm_source_contract() {
             codec: SourceCodec::PcmInteger,
             sample_rate: 44_100,
             channels: 2,
-            bits_per_sample: bits,
+            bits_per_sample: Some(bits),
             expected_frames: 4,
             expected_samples,
             normalized_pcm_sha256: product_fixture_pcm_sha256(aiff_name),
@@ -1196,7 +1205,7 @@ fn declared_native_matrix_passes_the_shared_pcm_source_contract() {
             codec: SourceCodec::PcmFloat,
             sample_rate: 48_000,
             channels: 2,
-            bits_per_sample: bits,
+            bits_per_sample: Some(bits),
             expected_frames: 4,
             expected_samples,
             normalized_pcm_sha256: product_fixture_pcm_sha256(name),
@@ -1214,7 +1223,7 @@ fn declared_native_matrix_passes_the_shared_pcm_source_contract() {
         codec: SourceCodec::Flac,
         sample_rate: 8_000,
         channels: 2,
-        bits_per_sample: 16,
+        bits_per_sample: Some(16),
         expected_frames: 400,
         expected_samples: normalize_pcm16(&flac_contract_samples()),
         normalized_pcm_sha256: product_fixture_pcm_sha256(flac_name),
@@ -1300,7 +1309,7 @@ fn extensible_matrix_passes_the_shared_pcm_source_contract() {
             codec,
             sample_rate: 48_000,
             channels,
-            bits_per_sample,
+            bits_per_sample: Some(bits_per_sample),
             expected_frames: 8,
             expected_samples: manifest_pcm_samples(&fixture),
             normalized_pcm_sha256: fixture["normalizedInterleavedF64LeSha256"]
@@ -1330,7 +1339,9 @@ fn alac_matrix_passes_the_shared_pcm_source_contract() {
             codec: SourceCodec::Alac,
             sample_rate: u32::try_from(fixture["sampleRate"].as_u64().unwrap()).unwrap(),
             channels: u16::try_from(fixture["channels"].as_u64().unwrap()).unwrap(),
-            bits_per_sample: u32::try_from(fixture["bitsPerSample"].as_u64().unwrap()).unwrap(),
+            bits_per_sample: Some(
+                u32::try_from(fixture["bitsPerSample"].as_u64().unwrap()).unwrap(),
+            ),
             expected_frames,
             expected_samples,
             normalized_pcm_sha256: fixture["normalizedInterleavedF64LeSha256"]

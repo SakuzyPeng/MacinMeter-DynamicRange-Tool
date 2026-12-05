@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(snapshot, macinmeter::capabilities());
         assert_eq!(
             snapshot.stable_discovery_extensions,
-            ["aif", "aiff", "flac", "m4a", "mp4", "wav", "wave"]
+            ["aif", "aiff", "caf", "flac", "m4a", "mp4", "wav", "wave"]
         );
         assert_eq!(
             snapshot
@@ -766,7 +766,7 @@ mod tests {
                 .iter()
                 .filter(|route| route.status == "stable")
                 .count(),
-            5
+            7
         );
         let alac = snapshot
             .routes
@@ -779,26 +779,49 @@ mod tests {
 
     #[test]
     fn tauri_analysis_path_returns_the_shared_application_report() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/native-alac-v1/alac16-mono-44100.m4a");
-        let cancellation = CancellationToken::new();
-        let progress = macinmeter::NoopProgressSink;
-        let application = Application::new();
-        let job = application.reserve(&cancellation).unwrap();
+        use macinmeter::{ContainerFormat, SourceCodec};
+        for (file, container, codec) in [
+            (
+                "native-alac-v1/alac16-mono-44100.m4a",
+                ContainerFormat::Mp4,
+                SourceCodec::Alac,
+            ),
+            (
+                "native-apac-v1/stereo.caf",
+                ContainerFormat::Caf,
+                SourceCodec::Apac,
+            ),
+            (
+                "native-apac-v1/stereo.m4a",
+                ContainerFormat::Mp4,
+                SourceCodec::Apac,
+            ),
+        ] {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures")
+                .join(file);
+            let cancellation = CancellationToken::new();
+            let progress = macinmeter::NoopProgressSink;
+            let application = Application::new();
+            let job = application.reserve(&cancellation).unwrap();
 
-        let from_tauri_adapter = execute_analysis(job, path.clone(), false, &progress).0;
-        let from_application = Application::new()
-            .analyze_file(AnalyzeRequest::new(path))
-            .map(WireEnvelope::analysis)
-            .unwrap_or_else(WireEnvelope::error);
+            let from_tauri_adapter = execute_analysis(job, path.clone(), false, &progress).0;
+            let from_application = Application::new()
+                .analyze_file(AnalyzeRequest::new(path))
+                .map(WireEnvelope::analysis)
+                .unwrap_or_else(WireEnvelope::error);
 
-        assert_eq!(from_tauri_adapter.schema_version, 4);
-        let WirePayload::Analysis(report) = &from_tauri_adapter.payload else {
-            panic!("real ALAC fixture must return an analysis envelope");
-        };
-        assert_eq!(report.source().container, macinmeter::ContainerFormat::Mp4);
-        assert_eq!(report.source().codec, macinmeter::SourceCodec::Alac);
-        assert_eq!(from_tauri_adapter, from_application);
+            assert_eq!(
+                from_tauri_adapter.schema_version,
+                macinmeter::WIRE_SCHEMA_VERSION
+            );
+            let WirePayload::Analysis(report) = &from_tauri_adapter.payload else {
+                panic!("{file} must return an analysis envelope");
+            };
+            assert_eq!(report.source().container, container);
+            assert_eq!(report.source().codec, codec);
+            assert_eq!(from_tauri_adapter, from_application);
+        }
     }
 
     #[test]

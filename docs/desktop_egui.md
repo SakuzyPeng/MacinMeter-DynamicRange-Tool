@@ -93,7 +93,7 @@ honours:
 
 ### Exactness
 
-- **JSON export**. After the user chooses a path, a worker writes the schema-4
+- **JSON export**. After the user chooses a path, a worker writes the schema-5
   `WireEnvelope` with `serde_json::to_writer_pretty`. The bytes match
   `mdrmeter --format json --output` for the same envelope. The worker flushes
   a unique temporary file in the destination directory before replacing the

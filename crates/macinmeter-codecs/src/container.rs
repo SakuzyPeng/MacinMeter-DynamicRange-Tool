@@ -13,6 +13,7 @@ pub(crate) enum ContainerSignature {
     Flac,
     Aiff,
     Mp4,
+    Caf,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -73,6 +74,10 @@ pub(crate) fn identify_container<R: Read + Seek>(
     if read >= 4 && &header[..4] == b"fLaC" {
         return Ok(ContainerSignature::Flac);
     }
+    if read >= 4 && &header[..4] == b"caff" {
+        inspect_caf_description(reader, path)?;
+        return Ok(ContainerSignature::Caf);
+    }
     if read >= 12
         && (&header[..4] == b"RF64" || &header[..4] == b"BW64")
         && &header[8..12] == b"WAVE"
@@ -110,6 +115,7 @@ pub(crate) fn identify_container<R: Read + Seek>(
     if is_truncated_signature(observed, b"RIFF", 12)
         || is_truncated_signature(observed, b"FORM", 12)
         || is_truncated_signature(observed, b"fLaC", 4)
+        || is_truncated_signature(observed, b"caff", 4)
         || is_truncated_isobmff_signature(observed)
     {
         return Err(analysis_error(
@@ -125,9 +131,65 @@ pub(crate) fn identify_container<R: Read + Seek>(
         path,
         ErrorCode::UnsupportedFormat,
         AnalysisStage::Probe,
-        "content is not WAV, FLAC, uncompressed AIFF, or ISO BMFF",
+        "content is not WAV, FLAC, uncompressed AIFF, CAF, or ISO BMFF",
         None,
     ))
+}
+
+// A CAF's first chunk is the audio description. Identify its codec before
+// asking the APAC reader for codec-specific chunks such as kuki and pakt.
+fn inspect_caf_description<R: Read + Seek>(
+    reader: &mut R,
+    path: &Path,
+) -> Result<(), AnalysisError> {
+    reader
+        .rewind()
+        .map_err(|e| io_analysis_error(path, AnalysisStage::Probe, e))?;
+    let mut header = [0; 52];
+    reader.read_exact(&mut header).map_err(|e| {
+        if e.kind() == io::ErrorKind::UnexpectedEof {
+            analysis_error(
+                path,
+                ErrorCode::MalformedMedia,
+                AnalysisStage::Probe,
+                "truncated CAF audio description",
+                None,
+            )
+        } else {
+            io_analysis_error(path, AnalysisStage::Probe, e)
+        }
+    })?;
+    if &header[4..8] != b"\0\x01\0\0" {
+        return Err(analysis_error(
+            path,
+            ErrorCode::UnsupportedFormat,
+            AnalysisStage::Probe,
+            "only CAF version 1 with zero flags is supported",
+            None,
+        ));
+    }
+    if &header[8..12] != b"desc" || header[12..20] != 32_i64.to_be_bytes() {
+        return Err(analysis_error(
+            path,
+            ErrorCode::MalformedMedia,
+            AnalysisStage::Probe,
+            "CAF must start with a 32-byte audio description",
+            None,
+        ));
+    }
+    if &header[28..32] != b"apac" {
+        return Err(analysis_error(
+            path,
+            ErrorCode::UnsupportedFormat,
+            AnalysisStage::Probe,
+            "CAF audio codec is outside the supported APAC route",
+            Some(String::from_utf8_lossy(&header[28..32]).into_owned()),
+        ));
+    }
+    validate_analysis_channel_count(
+        path,
+        u32::from_be_bytes([header[44], header[45], header[46], header[47]]),
+    )
 }
 
 fn is_truncated_isobmff_signature(observed: &[u8]) -> bool {
@@ -600,7 +662,7 @@ fn validate_wave_extensible_format<R: Read>(
     let allowed_bits = match source_codec {
         SourceCodec::PcmInteger => [8, 16, 24, 32].contains(&bits_per_sample),
         SourceCodec::PcmFloat => [32, 64].contains(&bits_per_sample),
-        SourceCodec::Flac | SourceCodec::Alac => false,
+        SourceCodec::Flac | SourceCodec::Alac | SourceCodec::Apac => false,
     };
     if !allowed_bits {
         return Err(analysis_error(
@@ -1058,6 +1120,7 @@ pub(crate) fn container_format(signature: ContainerSignature) -> ContainerFormat
         ContainerSignature::Flac => ContainerFormat::Flac,
         ContainerSignature::Aiff => ContainerFormat::Aiff,
         ContainerSignature::Mp4 => ContainerFormat::Mp4,
+        ContainerSignature::Caf => ContainerFormat::Caf,
     }
 }
 

@@ -243,6 +243,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
 
 [[package]]
+name = "apac-cac"
+version = "0.2.0"
+source = "git+https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git?rev=bd3896677620edce48de2b889f263dcb294079fc#bd3896677620edce48de2b889f263dcb294079fc"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "apac-container"
+version = "0.2.0"
+source = "git+https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git?rev=bd3896677620edce48de2b889f263dcb294079fc#bd3896677620edce48de2b889f263dcb294079fc"
+dependencies = [
+ "apac-core",
+ "sha2",
+]
+
+[[package]]
+name = "apac-core"
+version = "0.2.0"
+source = "git+https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git?rev=bd3896677620edce48de2b889f263dcb294079fc#bd3896677620edce48de2b889f263dcb294079fc"
+dependencies = [
+ "apac-cac",
+ "libm",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "arboard"
 version = "3.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3038,6 +3068,8 @@ dependencies = [
 name = "macinmeter-codecs"
 version = "0.4.0"
 dependencies = [
+ "apac-container",
+ "apac-core",
  "macinmeter-domain",
  "serde_json",
  "sha2",

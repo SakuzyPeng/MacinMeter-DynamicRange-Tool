@@ -1,4 +1,5 @@
 use crate::{
+    apac::{APAC, ApacDecoder},
     container::ContainerSignature,
     error::{analysis_error, validate_analysis_channel_count},
 };
@@ -6,6 +7,7 @@ use macinmeter_domain::{
     AnalysisError, AnalysisStage, ChannelCount, ChannelLayout, ErrorCode, SourceCodec, StreamSpec,
 };
 use std::path::Path;
+use std::sync::LazyLock;
 use symphonia::core::codecs::{
     CODEC_TYPE_ALAC, CODEC_TYPE_FLAC, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32BE_PLANAR,
     CODEC_TYPE_PCM_F32LE, CODEC_TYPE_PCM_F32LE_PLANAR, CODEC_TYPE_PCM_F64BE,
@@ -21,6 +23,13 @@ use symphonia::core::codecs::{
     CODEC_TYPE_PCM_U32LE, CODEC_TYPE_PCM_U32LE_PLANAR, CodecParameters, CodecType,
 };
 
+pub(crate) static CODECS: LazyLock<symphonia::core::codecs::CodecRegistry> = LazyLock::new(|| {
+    let mut codecs = symphonia::core::codecs::CodecRegistry::new();
+    symphonia::default::register_enabled_codecs(&mut codecs);
+    codecs.register_all::<ApacDecoder>();
+    codecs
+});
+
 pub(crate) fn validate_codec(
     path: &Path,
     signature: ContainerSignature,
@@ -29,6 +38,7 @@ pub(crate) fn validate_codec(
     let source_codec = match signature {
         ContainerSignature::Flac if codec == CODEC_TYPE_FLAC => SourceCodec::Flac,
         ContainerSignature::Mp4 if codec == CODEC_TYPE_ALAC => SourceCodec::Alac,
+        ContainerSignature::Mp4 | ContainerSignature::Caf if codec == APAC => SourceCodec::Apac,
         ContainerSignature::Wave if is_float_pcm(codec) => SourceCodec::PcmFloat,
         ContainerSignature::Wave | ContainerSignature::Aiff if is_integer_pcm(codec) => {
             SourceCodec::PcmInteger
@@ -38,7 +48,7 @@ pub(crate) fn validate_codec(
                 path,
                 ErrorCode::UnsupportedFormat,
                 AnalysisStage::Probe,
-                "container codec is outside the stable PCM/FLAC/ALAC support set",
+                "unsupported codec for the identified container",
                 Some(format!("Symphonia codec id: {codec}")),
             ));
         }

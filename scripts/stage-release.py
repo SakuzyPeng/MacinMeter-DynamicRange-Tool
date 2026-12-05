@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover - Python reports the actionable error.
 
 RELEASE_SCHEMA_VERSION = 2
 CLI_ARTIFACT_SCHEMA_VERSION = 1
-WIRE_SCHEMA_VERSION = 4
+WIRE_SCHEMA_VERSION = 5
 APPLE_SILICON_TARGET = "aarch64-apple-darwin"
 WINDOWS_X64_TARGET = "x86_64-pc-windows-msvc"
 MACOS_MINIMUM_SYSTEM_VERSION = "11.0"
@@ -336,14 +336,14 @@ def safe_extract_tar_gz(archive: Path, destination: Path) -> Path:
     return destination / next(iter(roots))
 
 
-def validate_analysis_smoke(document: dict, version: str) -> None:
+def validate_analysis_smoke(document: dict, version: str, wire_schema: int) -> None:
     try:
         algorithm = document["data"]["analysis"]["algorithm"]
         source = document["data"]["source"]
     except (KeyError, TypeError) as error:
         raise ReleaseError("CLI smoke JSON is missing analysis fields") from error
     expected = {
-        "schemaVersion": 3 if version == "0.2.0" else WIRE_SCHEMA_VERSION,
+        "schemaVersion": wire_schema,
         "toolVersion": version,
         "kind": "analysis",
     }
@@ -366,7 +366,7 @@ def validate_analysis_smoke(document: dict, version: str) -> None:
         raise ReleaseError("CLI smoke fixture used an unexpected decoder route")
 
 
-def smoke_cli(binary: Path, version: str, fixture: Path, cwd: Path) -> dict:
+def smoke_cli(binary: Path, version: str, fixture: Path, cwd: Path, wire_schema: int) -> dict:
     version_result = run(
         [str(binary), "--version"], cwd=cwd, capture=True, timeout=15
     )
@@ -393,7 +393,7 @@ def smoke_cli(binary: Path, version: str, fixture: Path, cwd: Path) -> dict:
         document = json.loads(analysis.stdout)
     except json.JSONDecodeError as error:
         raise ReleaseError("CLI smoke stdout is not one JSON document") from error
-    validate_analysis_smoke(document, version)
+    validate_analysis_smoke(document, version, wire_schema)
     return {
         "version": expected_version,
         "wireSchemaVersion": document["schemaVersion"],
@@ -408,6 +408,7 @@ def verify_cli_archive(
     target: str,
     source_identity: dict,
     toolchain_identity: dict,
+    wire_schema: int,
     fixture: Path,
     root: Path,
 ) -> dict:
@@ -421,6 +422,8 @@ def verify_cli_archive(
             raise ReleaseError("CLI artifact manifest schema drifted")
         if manifest.get("kind") != "cli":
             raise ReleaseError("CLI artifact manifest kind drifted")
+        if manifest.get("analysis", {}).get("wireSchemaVersion") != wire_schema:
+            raise ReleaseError("CLI artifact wire schema differs from the release manifest")
         if manifest.get("version") != version or manifest.get("target") != target:
             raise ReleaseError("CLI artifact identity does not match the release")
         if manifest.get("source") != source_identity:
@@ -458,7 +461,7 @@ def verify_cli_archive(
             raise ReleaseError("CLI payload contains unrecorded or missing files")
         if executable is None or not os.access(executable, os.X_OK):
             raise ReleaseError("CLI payload executable is missing or not executable")
-        return smoke_cli(executable, version, fixture, root)
+        return smoke_cli(executable, version, fixture, root, wire_schema)
 
 
 def cargo_release_binary(
@@ -1451,12 +1454,18 @@ def verify_release_dir(
             else:
                 font_build = require_known_font_build(artifact.get("fontBuild"))
         if kind == "cli":
+            # Archived 0.4.0 candidates predate the APAC schema transition.
+            wire_schema = manifest.get("analysis", {}).get("wireSchemaVersion")
+            supported = {"0.2.0": (3,), "0.3.0": (4,), "0.3.1": (4,), "0.4.0": (4, 5)}
+            if wire_schema not in supported.get(version, (WIRE_SCHEMA_VERSION,)):
+                raise ReleaseError("unsupported analysis wire schema in release manifest")
             smoke_results[path.name] = verify_cli_archive(
                 path,
                 version=version,
                 target=target,
                 source_identity=source,
                 toolchain_identity=toolchain,
+                wire_schema=wire_schema,
                 fixture=fixture,
                 root=root,
             )

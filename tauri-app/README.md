@@ -5,15 +5,15 @@ MacinMeter 0.4.0 的 Tauri 2 桌面界面。GUI 与 CLI 都只调用 workspace �
 ## 0.4.0 能力边界
 
 - 支持单文件与受共享资源计划约束的批量分析；完成项按稳定 index 分块到达，最终
-  schema-v4 结果仍保持输入顺序。
+  schema-v5 结果仍保持输入顺序。
 - 支持整窗拖入单文件、多文件、目录或混合输入；目录可选择当前层或递归发现。
 - 提供中英文界面、结果搜索与 DR 精细值排序、路径隐藏，以及 Markdown、共享
   `WireEnvelope` JSON、PNG 和 SVG 导出。
 - 稳定格式为 WAV（PCM integer / IEEE float）、FLAC、AIFF（PCM integer），以及
-  受限的 MP4/M4A + ALAC（16/24-bit、1–8 声道）。
+  受限的 MP4/M4A + ALAC（16/24-bit、1–8 声道）和 CAF/MP4/M4A + APAC。
 - 目录发现使用扩展名筛选；实际解码器仍按文件内容探测。
 - 每个分析 job 使用前端生成的 `jobId` 和独立 `CancellationToken`；取消作用于整个 job。
-- 单文件响应、错误与显式物化的批量文档共用 schema version 4 的
+- 单文件响应、错误与显式物化的批量文档共用 schema version 5 的
   `WireEnvelope`；运行期摘要/终态 DTO 不属于导出 schema。channel/track report
   metrics、精确 decoded duration 与 DR diagnostics 分层保存。
 - 大批量完成项会随分析进度分批渲染；JSON 与分页 PNG/SVG 导出不会改变后端报告。
@@ -25,7 +25,7 @@ MacinMeter 0.4.0 的 Tauri 2 桌面界面。GUI 与 CLI 都只调用 workspace �
 
 拖放和文件选择最终都进入同一 `discover_inputs` / `run_batch` 路径；图片、语言、
 排序和路径显示只属于前端呈现，不会形成第二套分析配置。JSON 导出保留后端返回的
-原始 schema-v4 envelope，不附加时间戳或界面私有字段。
+原始 schema-v5 envelope，不附加时间戳或界面私有字段。
 报告中的固定数值参数用于结果复现；界面不向用户暴露内部算法名称或状态标签。
 
 主窗口当前一次启动一个 job；后端注册表仍按 job 隔离，因此不同窗口或直接命令调用不会共享取消状态。
@@ -43,7 +43,7 @@ GUI 显示独立的 overall RMS/primary peak report metrics。DR 诊断字段为
 | `run_analysis` | `{ jobId, path }` + invocation-scoped channel | `WireEnvelope` |
 | `run_batch` | `{ jobId, inputs, recursive }` + invocation-scoped channel | result ID、tool version 与终态计数 |
 | `get_batch_item_detail` | `{ resultId, index }` | 选中项的完整 `BatchItem` |
-| `get_batch_report` | `{ resultId }` | 显式物化的 schema-v4 `WireEnvelope` |
+| `get_batch_report` | `{ resultId }` | 显式物化的 schema-v5 `WireEnvelope` |
 | `release_batch_results` | `{ resultId }` | 是否释放已完成的 native 会话 |
 | `discover_inputs` | `{ jobId, inputs, recursive }` | 稳定排序后的路径列表 |
 | `cancel_job` | `jobId` | 是否找到并请求取消该 job |
@@ -66,7 +66,7 @@ Tauri 把完整项移入 native `BatchDetailStore`，一个核心 chunk 只映�
 该项完整报告，再次展开复用已经加载的详情。
 
 `run_batch` 成功只返回 result ID 与终态计数。JSON、全部 Markdown、raw JSON 或整批
-图片导出会显式请求后端按稳定顺序物化原有 schema-v4 `WireEnvelope`。清空结果或
+图片导出会显式请求后端按稳定顺序物化原有 schema-v5 `WireEnvelope`。清空结果或
 开始下一批会释放 native 会话；遗留会话存在硬上限。核心本身仍不构造完整
 `BatchReport`。
 

@@ -38,7 +38,7 @@ mdrmeter analyze track.flac --format json --output track.json
 Without `--output` the result stays on stdout and no report file is created.
 With an output path, the completed report atomically replaces that file.
 
-The CLI and the GUI emit the same versioned schema-v4 `WireEnvelope`, containing
+The CLI and the GUI emit the same versioned schema-v5 `WireEnvelope`, containing
 `schemaVersion`, `toolVersion`, `kind`, and `data`, with no timestamp.
 Successful numeric fields are finite; values such as zero-amplitude dBFS are
 represented explicitly as `null` where appropriate. Stdout carries only the
@@ -58,12 +58,11 @@ yet, so depend on it by tag:
 macinmeter = { git = "https://github.com/SakuzyPeng/MacinMeter-DynamicRange-Tool", tag = "v0.3.1" }
 ```
 
-The manifests are prepared for a registry release — the four library crates
-carry descriptions and pin their siblings to the workspace version — but
-publishing is deliberately deferred while the public surface is still settling.
-Releasing means uploading `macinmeter-domain`, `macinmeter-analysis`,
-`macinmeter-codecs`, then `macinmeter`, in that order: each one's dependencies
-must already be on the registry, so no dry run can verify the chain in advance.
+For APAC, use the current checkout or pin a Git revision containing ADR-0019.
+The registry release of `macinmeter-codecs` depends on publication of the
+locked `apac-core` and `apac-container` packages. The MacinMeter library
+publication order is `macinmeter-domain`, `macinmeter-analysis`,
+`macinmeter-codecs`, then `macinmeter`.
 
 ```rust
 use macinmeter::{AnalyzeRequest, Application};

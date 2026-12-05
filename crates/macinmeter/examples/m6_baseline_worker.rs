@@ -1036,7 +1036,7 @@ fn run_render_json(arguments: &[OsString]) -> Result<Value, String> {
         last.len(),
         json!({
             "path": display_name(&path),
-            "format": "wire_schema_v4_pretty_json",
+            "format": format!("wire_schema_v{}_pretty_json", macinmeter::WIRE_SCHEMA_VERSION),
             "bytesPerIteration": last.len(),
             "analysisOutsideTimedRegion": true,
         }),

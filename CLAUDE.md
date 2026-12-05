@@ -63,7 +63,7 @@ domain
 - `apps/macinmeter-desktop` is the packaged GUI (ADR-0018), on the MacinDecode
   Spatial Player's stack (eframe/egui 0.36.1, rfd 0.17.2). It
   reserves `ApplicationJob` on the UI thread before spawning one named worker
-  thread, consumes batch chunks through `BatchDetailStore`, and writes schema-4
+  thread, consumes batch chunks through `BatchDetailStore`, and writes schema-5
   JSON on a separate worker after the user chooses a destination. Image export
   draws SVG from report data and rasterises PNG with resvg and the window's own
   faces only, never from a screenshot of the window. Its
@@ -81,9 +81,9 @@ domain
   make a reference fixture pass.
 
 All first-party Rust code forbids unsafe code. The 0.4.0 stable surface supports
-WAV linear integer/IEEE float PCM, FLAC, AIFF integer PCM, and the ADR-0013
-constrained MP4/M4A + ALAC route. Unknown layout stays unknown; it is never
-guessed from channel count.
+WAV linear integer/IEEE float PCM, FLAC, AIFF integer PCM, the ADR-0013
+constrained MP4/M4A + ALAC route, and serial CAF/MP4/M4A + APAC (ADR-0019).
+Channel layout comes from validated stream metadata.
 
 ## Verification
 

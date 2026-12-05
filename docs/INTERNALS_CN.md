@@ -35,7 +35,7 @@ mdrmeter analyze track.flac --format json --output track.json
 没有 `--output` 时结果留在 stdout，不会创建报告文件。提供输出路径后，完成的报告会
 原子替换该文件。
 
-CLI 与 GUI 输出同一套带版本的 schema-v4 `WireEnvelope`，包含 `schemaVersion`、
+CLI 与 GUI 输出同一套带版本的 schema-v5 `WireEnvelope`，包含 `schemaVersion`、
 `toolVersion`、`kind` 与 `data`，不含时间戳。成功结果中的数值都是有限值；零振幅
 dBFS 等情况会在相应位置显式表示为 `null`。stdout 只包含请求结果，进度和诊断进入
 stderr。
@@ -52,11 +52,10 @@ workspace 的公共门面是 `macinmeter` crate。它尚未发布到 crates.io�
 macinmeter = { git = "https://github.com/SakuzyPeng/MacinMeter-DynamicRange-Tool", tag = "v0.3.1" }
 ```
 
-manifest 已经为注册表发布做好准备 —— 四个库 crate 都带 description，并把同 workspace
-的兄弟依赖钉在 workspace 版本上 —— 但在公开面稳定之前，发布是刻意推迟的。真要发布时
-必须按 `macinmeter-domain`、`macinmeter-analysis`、`macinmeter-codecs`、`macinmeter`
-的顺序上传：每个 crate 的依赖都必须已经在注册表上，因此没有任何 dry run 能提前验证
-整条链路。
+使用 APAC 时可依赖当前检出，或锁定包含 ADR-0019 的 Git 提交。
+向 crates.io 发布 `macinmeter-codecs` 需要上游先发布锁定版本的 `apac-core` 和
+`apac-container`。本项目各库的发布顺序为 `macinmeter-domain`、
+`macinmeter-analysis`、`macinmeter-codecs`、`macinmeter`。
 
 ```rust
 use macinmeter::{AnalyzeRequest, Application};

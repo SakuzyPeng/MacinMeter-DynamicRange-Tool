@@ -711,10 +711,12 @@ fn analysis_report_warnings(
     }
 
     let channels = analysis.stream().channels.get();
-    // Every current stable file route projects ChannelLayout::Unknown. Treat
-    // the missing channel roles as a product capability boundary instead of a
-    // data-dependent layout branch that can never vary on this path.
-    if channels > 2 {
+    if channels > 2
+        && matches!(
+            analysis.stream().channel_layout,
+            macinmeter_domain::ChannelLayout::Unknown
+        )
+    {
         warnings.push(format!(
             "current stable file routes do not expose channel roles for this {channels}-channel \
              stream; track DR uses every channel and may therefore include LFE"

@@ -18,6 +18,8 @@ malformed-dev = []
 performance-probes = []
 
 [dependencies]
+apac-container.workspace = true
+apac-core.workspace = true
 macinmeter-domain = { path = "../macinmeter-domain", version = "0.4.0" }
 symphonia.workspace = true
 

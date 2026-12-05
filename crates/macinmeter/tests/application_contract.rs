@@ -273,6 +273,67 @@ fn alac_and_wave_twins_have_identical_analysis_and_normalized_reports() {
 }
 
 #[test]
+fn apac_reports_match_the_independent_pcm_export() {
+    let app = Application::new();
+    let pcm = app
+        .analyze_file(AnalyzeRequest::new(fixture(
+            "native-apac-v1/stereo-f32.wav",
+        )))
+        .unwrap();
+    for (file, container) in [
+        ("stereo.caf", ContainerFormat::Caf),
+        ("stereo.m4a", ContainerFormat::Mp4),
+    ] {
+        let report = app
+            .analyze_file(AnalyzeRequest::new(fixture(&format!(
+                "native-apac-v1/{file}"
+            ))))
+            .unwrap();
+        assert_eq!(report.source().codec, SourceCodec::Apac);
+        assert_eq!(report.source().container, container);
+        assert_eq!(report.source().bits_per_sample, None);
+        assert_eq!(report.pcm(), pcm.pcm());
+        assert_eq!(report.analysis(), pcm.analysis());
+        assert_eq!(report.diagnostics(), pcm.diagnostics());
+    }
+    let hoa = app
+        .analyze_file(AnalyzeRequest::new(fixture("native-apac-v1/hoa1.caf")))
+        .unwrap();
+    assert!(
+        hoa.diagnostics()
+            .warnings
+            .iter()
+            .any(|w| w.contains("ambisonic") && w.contains("coefficients"))
+    );
+    assert!(
+        !hoa.diagnostics()
+            .warnings
+            .iter()
+            .any(|w| w.contains("may therefore include LFE"))
+    );
+}
+
+#[test]
+fn apac_decode_can_be_cancelled_after_the_first_committed_block() {
+    let cancel = CancellationToken::new();
+    let progress = |event: AnalysisEvent| {
+        if let AnalysisEvent::DecodeProgress { progress, .. } = event
+            && progress.decoded_frames() > 0
+            && !progress.is_eof()
+        {
+            cancel.cancel();
+        }
+    };
+    let error = Application::new()
+        .analyze_file_with_control(
+            AnalyzeRequest::new(fixture("native-apac-v1/stereo.m4a")),
+            &ExecutionControl::new(&cancel, &progress),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+}
+
+#[test]
 fn alac_content_probe_ignores_extensions_and_rejects_fake_mp4_content() {
     let directory = tempfile::tempdir().unwrap();
     let disguised_alac = directory.path().join("alac-with-wav-extension.wav");
@@ -710,7 +771,7 @@ fn wire_envelopes_have_a_stable_finite_timestamp_free_schema() {
         .expect("valid fixture should analyze");
     let envelope = WireEnvelope::analysis(report);
 
-    assert_eq!(WIRE_SCHEMA_VERSION, 4);
+    assert_eq!(WIRE_SCHEMA_VERSION, 5);
     assert_eq!(envelope.schema_version, WIRE_SCHEMA_VERSION);
     assert_eq!(envelope.tool_version, macinmeter::VERSION);
     assert!(matches!(envelope.payload, WirePayload::Analysis(_)));

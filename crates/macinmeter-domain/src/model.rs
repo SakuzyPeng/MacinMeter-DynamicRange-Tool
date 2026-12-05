@@ -183,6 +183,7 @@ pub enum ContainerFormat {
     Flac,
     Aiff,
     Mp4,
+    Caf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,6 +193,7 @@ pub enum SourceCodec {
     PcmFloat,
     Flac,
     Alac,
+    Apac,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

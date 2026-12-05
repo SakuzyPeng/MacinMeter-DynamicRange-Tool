@@ -14,6 +14,7 @@ separately from decoder support.
 | FLAC | FLAC | finite interleaved `f64` |
 | AIFF | 8/16/24/32-bit linear integer PCM | finite interleaved `f64` |
 | non-fragmented ISO BMFF (`.m4a` / `.mp4`) | ALAC compatible version 0, 16/24-bit, 1–8 channels | finite interleaved `f64` |
+| CAF v1 or unfragmented, single-audio-track ISO BMFF | APAC SQ with CAC, up to 26 decoded channels | native Float32 widened exactly to interleaved `f64` |
 
 The fixed x64 1.0.8 reference core also consumes `f64`. Moving the product PCM
 path to `f64` closed the two source-f64 differences exposed by the current
@@ -22,7 +23,7 @@ and 62/62 channel DR tokens. This does not establish bit-identical decoder
 normalization for every host, container, runtime boundary, or input.
 
 The decoder probes file contents with no extension hint. Extensions
-`.wav`, `.wave`, `.flac`, `.aif`, `.aiff`, `.m4a`, and `.mp4` are used only to
+`.wav`, `.wave`, `.flac`, `.aif`, `.aiff`, `.caf`, `.m4a`, and `.mp4` are used only to
 discover files inside directories. An explicitly supplied file may have any
 extension if its content is supported.
 
@@ -61,6 +62,20 @@ samples, 1–8 channels, standard channel geometry, and consistent `mdhd`,
 metadata and `free` boxes are accepted. An edit list may be absent or contain
 one identity mapping. Reported channel layout remains `unknown`.
 
+APAC uses the in-process MacinDecode packet decoder. CAF requires the APAC
+description, cookie and packet table. MP4 requires an `apac` sample entry,
+a `dapa` cookie and a consistent edit mapping. A final APAC `mdat` may extend
+to EOF when `moov` precedes it. Both containers measure the valid frames
+after encoder delay and before trailing padding. All packets are decoded in
+order, including packets wholly outside that interval. Source bit depth is
+reported as `null` for this lossy codec. Active BWE2 and LRVQ are unsupported.
+
+Discrete layouts retain the decoder's channel order, including both LFE lanes in
+22.2. HOA reports measure the decoded coefficients before speaker rendering. The
+Symphonia PCM buffer can carry 26 planes, so full-sphere HOA fits through order
+4 (25 coefficients). The [APAC fixtures](../tests/fixtures/native-apac-v1/README.md)
+document the PCM and frame-count checks.
+
 ## Deliberately unavailable
 
 The following routes are not built into the current stable surface:
@@ -71,7 +86,7 @@ The following routes are not built into the current stable surface:
 - AAC (including AAC in M4A/MP4), MP1/MP2/MP3, Vorbis, Opus, AC-3, E-AC-3,
   DTS, and DSD;
 - fragmented MP4, MP4 with video or extra tracks, multiple audio tracks,
-  cropped edit lists, ALAC 20/32-bit or non-version-0 streams, nonstandard
+  cropped ALAC edit lists, ALAC 20/32-bit or non-version-0 streams, nonstandard
   ALAC layouts, raw/CAF ALAC, Ogg, Matroska/WebM, DSF, and DFF containers;
 - FFmpeg fallback or external decoder processes;
 - resampling, gain, filters, edge trimming, and silence preprocessing.
@@ -124,7 +139,6 @@ data is excluded. If no channel can contribute, aggregate DR values are
 explicit `null`.
 
 Reports add warnings without changing the fixed numeric result when a nonempty
-stream is shorter than one complete analysis window, for every stream with more
-than two channels because current stable routes do not expose channel roles and
-may therefore include LFE, or when silent channels contribute DR0 to the track
+stream is shorter than one complete analysis window, for streams with more
+than two channels whose layout is unknown and may include LFE, or when silent channels contribute DR0 to the track
 aggregate.

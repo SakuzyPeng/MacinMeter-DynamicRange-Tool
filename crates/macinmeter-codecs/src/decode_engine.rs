@@ -691,7 +691,7 @@ impl PacketWorkerPool {
         let mut decoders = Vec::with_capacity(worker_count);
         for _ in 0..worker_count {
             decoders.push(
-                symphonia::default::get_codecs()
+                crate::codec::CODECS
                     .make(codec_params, &decoder_options)
                     .map_err(|error| decoder_creation_error(context.path(), error))?,
             );

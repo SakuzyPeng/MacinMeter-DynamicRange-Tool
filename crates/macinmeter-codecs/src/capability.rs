@@ -3,7 +3,7 @@
 //! Discovery, the application capability query, the Tauri picker, and the
 //! product capability snapshot tests all consume this catalog. Container and
 //! codec identifiers are stable strings so `planned` routes can be described
-//! without growing the schema-v4 report enums; for `stable` routes they must
+//! without growing the report enums; for `stable` routes they must
 //! equal the serde identifiers of the corresponding domain enums, which a
 //! product test enforces.
 
@@ -47,6 +47,7 @@ pub struct NativeRouteCapability {
 
 const BACKEND: &str = "symphonia";
 const MAX_CHANNELS_LIMIT: &str = "analysis supports at most 64 channels";
+const APAC_DECODER_LIMITS: &str = "MacinDecode APAC SQ with CAC, up to 26 PCM planes in cookie order; active BWE2 and LRVQ are unsupported";
 
 /// The full native capability catalog, stable routes first.
 ///
@@ -115,6 +116,28 @@ pub const NATIVE_CAPABILITY_CATALOG: &[NativeRouteCapability] = &[
             "ALAC compatible version 0; 16-bit or 24-bit source PCM",
             "1-8 channels using the standard ALAC layouts; reported layout remains unknown",
             "no trimming edit list; declared sample tables must provide an exact nonzero frame count",
+        ],
+    },
+    NativeRouteCapability {
+        container: "mp4",
+        codec: "apac",
+        status: CapabilityStatus::Stable,
+        backend: BACKEND,
+        discovery_extensions: &["m4a", "mp4"],
+        limitations: &[
+            "unfragmented single-track APAC with a validated edit timeline and dapa configuration",
+            APAC_DECODER_LIMITS,
+        ],
+    },
+    NativeRouteCapability {
+        container: "caf",
+        codec: "apac",
+        status: CapabilityStatus::Stable,
+        backend: BACKEND,
+        discovery_extensions: &["caf"],
+        limitations: &[
+            "CAF v1 with an APAC description, matching cookie and packet table",
+            APAC_DECODER_LIMITS,
         ],
     },
     NativeRouteCapability {

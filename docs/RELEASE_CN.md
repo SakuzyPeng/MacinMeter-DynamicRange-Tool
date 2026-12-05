@@ -77,7 +77,7 @@ cargo build --locked --release -p macinmeter-cli
 验证器会安全解包、核对准确 member 集合与 payload hash，再运行解包后的 executable：
 
 - `mdrmeter --version` 必须报告 workspace version；
-- 仓库内 WAV fixture 必须产生唯一的 schema-v4 JSON document；
+- 仓库内 WAV fixture 必须产生唯一的 schema-v5 JSON document；
 - smoke document 必须走 WAV integer-PCM route，包含固定算法参数，且不暴露内部 profile 或状态字段。
 
 ## 当前 host 的 GUI 制品

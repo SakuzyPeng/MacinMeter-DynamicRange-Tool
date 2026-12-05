@@ -2,7 +2,8 @@
 use crate::performance_probe::PacketPipelineProbe;
 use crate::{
     DecodeExecution, OpenedAudio, PcmSource, ReadOutcome,
-    codec::{source_bits_per_sample, stream_spec, validate_codec},
+    apac::ApacFormat,
+    codec::{CODECS, source_bits_per_sample, stream_spec, validate_codec},
     container::{
         ContainerPcmInfo, ContainerSignature, container_format, identify_container, inspect_aiff,
         inspect_wave, media_source,
@@ -16,7 +17,7 @@ use crate::{
         probe_error,
     },
     flac_integrity::{ASYNC_HASH_EXTRA_PACKETS, FlacIntegrityPlan, FlacVerification},
-    isobmff::{IsoBmffAlacInfo, inspect_isobmff_alac, is_unrepresentable_rate_sentinel},
+    isobmff::{IsoBmffAlacInfo, IsoBmffAudio, inspect_isobmff, is_unrepresentable_rate_sentinel},
     packet::{DecodedPacket, PacketOutcome, PacketReorderBuffer},
 };
 use macinmeter_domain::{
@@ -34,7 +35,7 @@ use std::{
 use std::{sync::Arc, time::Instant};
 use symphonia::core::{
     codecs::{CODEC_TYPE_ALAC, CODEC_TYPE_FLAC, CODEC_TYPE_NULL, CodecParameters, DecoderOptions},
-    formats::FormatOptions,
+    formats::{FormatOptions, FormatReader},
     io::MediaSourceStream,
     meta::MetadataOptions,
     probe::Hint,
@@ -107,11 +108,11 @@ fn open_source_with_pool_options(
             let info = inspect_wave(&mut file, path)?;
             (None, Some((info.pcm, info.declared_frames)), None)
         }
-        ContainerSignature::Flac => (None, None, None),
-        ContainerSignature::Mp4 => {
-            let info = inspect_isobmff_alac(&mut file, path)?;
-            (None, Some((info.pcm, info.declared_frames)), Some(info))
-        }
+        ContainerSignature::Flac | ContainerSignature::Caf => (None, None, None),
+        ContainerSignature::Mp4 => match inspect_isobmff(&mut file, path)? {
+            IsoBmffAudio::Alac(info) => (None, Some((info.pcm, info.declared_frames)), Some(info)),
+            IsoBmffAudio::Apac => (None, None, None),
+        },
     };
     #[cfg(feature = "performance-probes")]
     if let Some(probe) = probe.as_ref() {
@@ -124,17 +125,28 @@ fn open_source_with_pool_options(
 
     let source = media_source(file, aiff_info);
     let media_source = MediaSourceStream::new(source, Default::default());
-    let probed = symphonia::default::get_probe()
-        .format(
-            &Hint::new(),
-            media_source,
-            &FormatOptions {
-                enable_gapless: true,
-                ..FormatOptions::default()
-            },
-            &MetadataOptions::default(),
-        )
-        .map_err(|error| probe_error(path, error))?;
+    let options = FormatOptions {
+        enable_gapless: true,
+        ..FormatOptions::default()
+    };
+    let apac = matches!(signature, ContainerSignature::Caf | ContainerSignature::Mp4)
+        && alac_info.is_none();
+    let (format, ambisonic_order): (Box<dyn FormatReader>, _) = if apac {
+        let format =
+            ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
+        let order = format.ambisonic_order();
+        (Box::new(format), order)
+    } else {
+        let probed = symphonia::default::get_probe()
+            .format(
+                &Hint::new(),
+                media_source,
+                &options,
+                &MetadataOptions::default(),
+            )
+            .map_err(|error| probe_error(path, error))?;
+        (probed.format, None)
+    };
     #[cfg(feature = "performance-probes")]
     if let Some(probe) = probe.as_ref() {
         probe.add_backend_probe(phase_started);
@@ -142,7 +154,6 @@ fn open_source_with_pool_options(
     #[cfg(feature = "performance-probes")]
     let phase_started = Instant::now();
 
-    let format = probed.format;
     let mut audio_tracks = format
         .tracks()
         .iter()
@@ -188,7 +199,10 @@ fn open_source_with_pool_options(
         let channels = stream_spec.channels;
         (stream_spec, channels, Some(info.pcm.bits_per_sample))
     } else {
-        let (stream_spec, channels) = stream_spec(path, &codec_params)?;
+        let (mut stream_spec, channels) = stream_spec(path, &codec_params)?;
+        if ambisonic_order.is_some() {
+            stream_spec.channel_layout = ChannelLayout::KnownNoLfe;
+        }
         let bits_per_sample = source_bits_per_sample(&codec_params);
         (stream_spec, channels, bits_per_sample)
     };
@@ -309,7 +323,7 @@ fn open_source_with_pool_options(
         let decoder_options = DecoderOptions {
             verify: context.backend_verification(),
         };
-        let decoder = symphonia::default::get_codecs()
+        let decoder = CODECS
             .make(&codec_params, &decoder_options)
             .map_err(|error| decoder_creation_error(path, error))?;
         (
@@ -318,7 +332,12 @@ fn open_source_with_pool_options(
             DecodeReservation::serial(),
         )
     };
-    let execution = execution.with_max_pcm_block_bytes(max_pcm_block_bytes);
+    // APAC has only graduated serial decoding; no decode-analysis overlap.
+    let execution = if apac {
+        execution
+    } else {
+        execution.with_max_pcm_block_bytes(max_pcm_block_bytes)
+    };
 
     let source = SourceInfo {
         display_path: path.display().to_string(),
@@ -348,7 +367,9 @@ fn open_source_with_pool_options(
         diagnostics: DecodeDiagnostics {
             backend: BACKEND.to_owned(),
             decoded_frames: 0,
-            warnings: Vec::new(),
+            warnings: ambisonic_order.map(|order| format!(
+                "APAC order-{order} ambisonic DR measures the decoded coefficients in stream order before speaker rendering"
+            )).into_iter().collect(),
         },
     };
 

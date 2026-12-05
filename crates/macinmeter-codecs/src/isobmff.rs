@@ -26,6 +26,14 @@ pub(crate) struct IsoBmffAlacInfo {
     pub(crate) magic_cookie: Box<[u8]>,
 }
 
+#[derive(Debug)]
+pub(crate) enum IsoBmffAudio {
+    Alac(IsoBmffAlacInfo),
+    /// The single audio track declares an APAC sample entry. Its cookie,
+    /// packet tables and edits are validated by the APAC demuxer.
+    Apac,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct BoxHeader {
     kind: [u8; 4],
@@ -69,10 +77,10 @@ struct TimeToSample {
     frames: u64,
 }
 
-pub(crate) fn inspect_isobmff_alac<R: Read + Seek>(
+pub(crate) fn inspect_isobmff<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
-) -> Result<IsoBmffAlacInfo, AnalysisError> {
+) -> Result<IsoBmffAudio, AnalysisError> {
     let file_len = reader
         .seek(SeekFrom::End(0))
         .map_err(|error| io_analysis_error(path, AnalysisStage::Probe, error))?;
@@ -99,8 +107,13 @@ pub(crate) fn inspect_isobmff_alac<R: Read + Seek>(
     let mut moov = None;
     let mut mdat_count = 0_u32;
     let mut mdat_payload = 0_u64;
+    let mut terminal_mdat = false;
     while position < file_len {
-        let header = read_box_header(reader, path, position, file_len)?;
+        // A zero-sized top-level mdat consumes the rest of the file, so its
+        // track description must already have been seen.
+        let (header, extends_to_eof) =
+            parse_box_header(reader, path, position, file_len, moov.is_some())?;
+        terminal_mdat |= extends_to_eof;
         match &header.kind {
             b"ftyp" => {
                 ftyp_count = ftyp_count
@@ -134,7 +147,7 @@ pub(crate) fn inspect_isobmff_alac<R: Read + Seek>(
             b"moof" => {
                 return Err(unsupported(
                     path,
-                    "fragmented ISO BMFF is outside the stable ALAC route",
+                    "fragmented ISO BMFF audio is unsupported",
                     None,
                 ));
             }
@@ -160,7 +173,15 @@ pub(crate) fn inspect_isobmff_alac<R: Read + Seek>(
         ));
     }
 
-    inspect_moov(reader, path, moov)
+    let audio = inspect_moov(reader, path, moov)?;
+    if terminal_mdat && matches!(audio, IsoBmffAudio::Alac(_)) {
+        return Err(unsupported(
+            path,
+            "ALAC requires explicitly sized ISO BMFF boxes",
+            None,
+        ));
+    }
+    Ok(audio)
 }
 
 fn inspect_ftyp<R: Read + Seek>(
@@ -188,7 +209,7 @@ fn inspect_moov<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
     moov: BoxHeader,
-) -> Result<IsoBmffAlacInfo, AnalysisError> {
+) -> Result<IsoBmffAudio, AnalysisError> {
     let mut position = moov.data_start;
     let mut track = None;
     let mut mvhd = None;
@@ -198,7 +219,7 @@ fn inspect_moov<R: Read + Seek>(
             b"mvex" => {
                 return Err(unsupported(
                     path,
-                    "fragmented ISO BMFF is outside the stable ALAC route",
+                    "fragmented ISO BMFF audio is unsupported",
                     None,
                 ));
             }
@@ -206,7 +227,7 @@ fn inspect_moov<R: Read + Seek>(
                 if track.replace(header).is_some() {
                     return Err(unsupported(
                         path,
-                        "ISO BMFF files with multiple tracks are outside the stable ALAC route",
+                        "ISO BMFF audio requires a single track",
                         None,
                     ));
                 }
@@ -219,7 +240,7 @@ fn inspect_moov<R: Read + Seek>(
     let track = track.ok_or_else(|| {
         unsupported(
             path,
-            "ISO BMFF input contains no supported ALAC audio track",
+            "ISO BMFF input contains no supported audio track",
             None,
         )
     })?;
@@ -236,7 +257,7 @@ fn inspect_track<R: Read + Seek>(
     path: &Path,
     trak: BoxHeader,
     movie: MovieHeader,
-) -> Result<IsoBmffAlacInfo, AnalysisError> {
+) -> Result<IsoBmffAudio, AnalysisError> {
     let mut position = trak.data_start;
     let mut mdia = None;
     let mut edit = None;
@@ -267,9 +288,9 @@ fn inspect_track<R: Read + Seek>(
     let mdia =
         mdia.ok_or_else(|| malformed(path, "ISO BMFF track is missing its mdia box", None))?;
     let info = inspect_media(reader, path, mdia)?;
-    if let Some(edit) = edit {
+    if let (Some(edit), IsoBmffAudio::Alac(alac)) = (edit, &info) {
         let edit = inspect_edits(reader, path, edit)?;
-        validate_identity_edit(path, edit, movie, &info)?;
+        validate_identity_edit(path, edit, movie, alac)?;
     }
     Ok(info)
 }
@@ -392,7 +413,7 @@ fn inspect_movie_header<R: Read + Seek>(
         _ => {
             return Err(unsupported(
                 path,
-                "ISO BMFF movie-header version is outside the stable ALAC route",
+                "unsupported ISO BMFF movie-header version",
                 Some(format!("version={version}")),
             ));
         }
@@ -433,7 +454,7 @@ fn inspect_media<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
     mdia: BoxHeader,
-) -> Result<IsoBmffAlacInfo, AnalysisError> {
+) -> Result<IsoBmffAudio, AnalysisError> {
     let mut position = mdia.data_start;
     let mut hdlr = None;
     let mut mdhd = None;
@@ -453,7 +474,7 @@ fn inspect_media<R: Read + Seek>(
     if inspect_handler(reader, path, hdlr)? != *b"soun" {
         return Err(unsupported(
             path,
-            "non-audio ISO BMFF tracks are outside the stable ALAC route",
+            "non-audio ISO BMFF tracks are unsupported",
             None,
         ));
     }
@@ -462,10 +483,28 @@ fn inspect_media<R: Read + Seek>(
         path,
         mdhd.ok_or_else(|| missing_box(path, "mdia", "mdhd"))?,
     )?;
-    let (config, timing, sample_count) = inspect_media_info(
+    let table = inspect_media_info(
         reader,
         path,
         minf.ok_or_else(|| missing_box(path, "mdia", "minf"))?,
+    )?;
+    if table.entry.kind == *b"apac" {
+        return Ok(IsoBmffAudio::Apac);
+    }
+    let config = inspect_alac_sample_entry(reader, path, table.entry)?;
+    let timing = inspect_time_to_sample(
+        reader,
+        path,
+        table
+            .stts
+            .ok_or_else(|| missing_box(path, "stbl", "stts"))?,
+    )?;
+    let sample_count = inspect_sample_sizes(
+        reader,
+        path,
+        table
+            .stsz
+            .ok_or_else(|| missing_box(path, "stbl", "stsz"))?,
     )?;
 
     if media.timescale != config.sample_rate {
@@ -506,7 +545,7 @@ fn inspect_media<R: Read + Seek>(
         ));
     }
 
-    Ok(IsoBmffAlacInfo {
+    Ok(IsoBmffAudio::Alac(IsoBmffAlacInfo {
         declared_frames: timing.frames,
         pcm: ContainerPcmInfo {
             sample_rate: config.sample_rate,
@@ -516,7 +555,7 @@ fn inspect_media<R: Read + Seek>(
         },
         max_frames_per_packet: u64::from(ALAC_FRAME_LENGTH),
         magic_cookie: config.magic_cookie,
-    })
+    }))
 }
 
 fn inspect_handler<R: Read + Seek>(
@@ -562,7 +601,7 @@ fn inspect_media_header<R: Read + Seek>(
         _ => {
             return Err(unsupported(
                 path,
-                "ISO BMFF mdhd version is outside the stable ALAC route",
+                "unsupported ISO BMFF mdhd version",
                 Some(format!("version={version}")),
             ));
         }
@@ -590,11 +629,17 @@ fn inspect_media_header<R: Read + Seek>(
     })
 }
 
+struct SampleTable {
+    entry: BoxHeader,
+    stts: Option<BoxHeader>,
+    stsz: Option<BoxHeader>,
+}
+
 fn inspect_media_info<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
     minf: BoxHeader,
-) -> Result<(AlacConfig, TimeToSample, u32), AnalysisError> {
+) -> Result<SampleTable, AnalysisError> {
     let mut position = minf.data_start;
     let mut stbl = None;
     while position < minf.end {
@@ -615,7 +660,7 @@ fn inspect_sample_table<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
     stbl: BoxHeader,
-) -> Result<(AlacConfig, TimeToSample, u32), AnalysisError> {
+) -> Result<SampleTable, AnalysisError> {
     let mut position = stbl.data_start;
     let mut stsd = None;
     let mut stts = None;
@@ -630,29 +675,19 @@ fn inspect_sample_table<R: Read + Seek>(
         }
         position = header.end;
     }
-    let config = inspect_sample_description(
+    let entry = inspect_sample_description(
         reader,
         path,
         stsd.ok_or_else(|| missing_box(path, "stbl", "stsd"))?,
     )?;
-    let timing = inspect_time_to_sample(
-        reader,
-        path,
-        stts.ok_or_else(|| missing_box(path, "stbl", "stts"))?,
-    )?;
-    let sample_count = inspect_sample_sizes(
-        reader,
-        path,
-        stsz.ok_or_else(|| missing_box(path, "stbl", "stsz"))?,
-    )?;
-    Ok((config, timing, sample_count))
+    Ok(SampleTable { entry, stts, stsz })
 }
 
 fn inspect_sample_description<R: Read + Seek>(
     reader: &mut R,
     path: &Path,
     stsd: BoxHeader,
-) -> Result<AlacConfig, AnalysisError> {
+) -> Result<BoxHeader, AnalysisError> {
     let full = read_u32(reader, path, stsd.data_start)?;
     if full != 0 {
         return Err(malformed(
@@ -681,14 +716,14 @@ fn inspect_sample_description<R: Read + Seek>(
             None,
         ));
     }
-    if entry.kind != *b"alac" {
+    if !matches!(&entry.kind, b"alac" | b"apac") {
         return Err(unsupported(
             path,
-            "ISO BMFF audio codec is outside the stable ALAC route",
+            "ISO BMFF audio codec is outside the supported ALAC and APAC routes",
             Some(format!("sample_entry={}", fourcc(entry.kind))),
         ));
     }
-    inspect_alac_sample_entry(reader, path, entry)
+    Ok(entry)
 }
 
 fn inspect_alac_sample_entry<R: Read + Seek>(
@@ -1060,6 +1095,16 @@ fn read_box_header<R: Read + Seek>(
     start: u64,
     parent_end: u64,
 ) -> Result<BoxHeader, AnalysisError> {
+    parse_box_header(reader, path, start, parent_end, false).map(|(header, _)| header)
+}
+
+fn parse_box_header<R: Read + Seek>(
+    reader: &mut R,
+    path: &Path,
+    start: u64,
+    parent_end: u64,
+    allow_terminal_mdat: bool,
+) -> Result<(BoxHeader, bool), AnalysisError> {
     let remaining = parent_end.checked_sub(start).ok_or_else(|| {
         malformed(
             path,
@@ -1077,10 +1122,11 @@ fn read_box_header<R: Read + Seek>(
     let size32 = read_u32(reader, path, start)?;
     let kind = read_fourcc(reader, path, start + 4)?;
     let (size, header_len) = match size32 {
+        0 if allow_terminal_mdat && kind == *b"mdat" => (remaining, 8),
         0 => {
             return Err(unsupported(
                 path,
-                "zero-length ISO BMFF boxes are outside the stable ALAC route",
+                "zero-length ISO BMFF boxes are unsupported",
                 Some(format!("box={}; start={start}", fourcc(kind))),
             ));
         }
@@ -1123,11 +1169,14 @@ fn read_box_header<R: Read + Seek>(
             )),
         ));
     }
-    Ok(BoxHeader {
-        kind,
-        data_start: start + header_len,
-        end,
-    })
+    Ok((
+        BoxHeader {
+            kind,
+            data_start: start + header_len,
+            end,
+        },
+        size32 == 0,
+    ))
 }
 
 fn set_unique(

@@ -213,19 +213,19 @@ export type BatchReport = {
 
 export type WireEnvelope =
   | {
-      schemaVersion: 4;
+      schemaVersion: 5;
       toolVersion: string;
       kind: "analysis";
       data: AnalysisReport;
     }
   | {
-      schemaVersion: 4;
+      schemaVersion: 5;
       toolVersion: string;
       kind: "batch";
       data: BatchReport;
     }
   | {
-      schemaVersion: 4;
+      schemaVersion: 5;
       toolVersion: string;
       kind: "error";
       data: PublicError;

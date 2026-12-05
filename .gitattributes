@@ -14,6 +14,7 @@
 *.flac binary
 *.m4a binary
 *.mp4 binary
+*.caf binary
 *.png binary
 *.otf binary
 *.ttc binary

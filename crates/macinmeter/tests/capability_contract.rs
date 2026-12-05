@@ -23,12 +23,14 @@ fn stable_catalog_snapshot_is_fixed() {
             ("flac", "flac"),
             ("aiff", "pcm_integer"),
             ("mp4", "alac"),
+            ("mp4", "apac"),
+            ("caf", "apac"),
         ]
     );
 
     assert_eq!(
         snapshot.stable_discovery_extensions,
-        ["aif", "aiff", "flac", "m4a", "mp4", "wav", "wave"]
+        ["aif", "aiff", "caf", "flac", "m4a", "mp4", "wav", "wave"]
     );
 
     for route in &snapshot.routes {
@@ -63,7 +65,7 @@ fn capability_snapshot_serializes_as_a_forward_extensible_document() {
     let extensions = &document["stableDiscoveryExtensions"];
     assert_eq!(
         *extensions,
-        json!(["aif", "aiff", "flac", "m4a", "mp4", "wav", "wave"]),
+        json!(["aif", "aiff", "caf", "flac", "m4a", "mp4", "wav", "wave"]),
         "picker extension list drifted"
     );
 
@@ -105,6 +107,7 @@ fn discovery_only_follows_stable_catalog_extensions() {
         "g.m4a",
         "h.mp4",
         "i.M4A",
+        "j.CAF",
     ] {
         std::fs::write(root.path().join(name), b"x").unwrap();
     }
@@ -118,7 +121,8 @@ fn discovery_only_follows_stable_catalog_extensions() {
     assert_eq!(
         names,
         [
-            "a.wav", "b.wave", "c.flac", "d.aif", "e.aiff", "f.WAV", "g.m4a", "h.mp4", "i.M4A"
+            "a.wav", "b.wave", "c.flac", "d.aif", "e.aiff", "f.WAV", "g.m4a", "h.mp4", "i.M4A",
+            "j.CAF"
         ]
     );
 }

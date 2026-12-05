@@ -136,8 +136,9 @@ value may therefore include an LFE channel. These never change the numbers.
 | FLAC | native FLAC files |
 | AIFF | 8/16/24/32-bit integer |
 | Apple Lossless in `.m4a` / `.mp4` | 16/24-bit, 1–8 channels |
+| Apple Positional Audio Codec (APAC) in `.caf`, `.m4a`, or `.mp4` | MacinDecode SQ with CAC, including 22.2 surround and HOA through order 4 |
 
-Folder scans look for `.wav`, `.wave`, `.flac`, `.aif`, `.aiff`, `.m4a`, and
+Folder scans look for `.wav`, `.wave`, `.flac`, `.aif`, `.aiff`, `.caf`, `.m4a`, and
 `.mp4`. A supported file with some other extension still works if you pass its
 path directly, because files are identified by content rather than by name.
 

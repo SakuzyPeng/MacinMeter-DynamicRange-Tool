@@ -317,7 +317,7 @@ impl BatchDetailStore {
     }
 
     /// Clone every detail only when an adapter explicitly needs the stable
-    /// schema-4 batch document.
+    /// versioned batch document.
     pub fn report(&self) -> Result<BatchReport, AnalysisError> {
         let state = self
             .state

@@ -6,9 +6,10 @@ pub(crate) const BACKEND: &str = "symphonia";
 
 pub(crate) fn validate_analysis_channel_count(
     path: &Path,
-    channels: u16,
+    channels: impl Into<u32>,
 ) -> Result<(), AnalysisError> {
-    if channels > MAX_ANALYSIS_CHANNELS {
+    let channels = channels.into();
+    if channels > u32::from(MAX_ANALYSIS_CHANNELS) {
         return Err(analysis_error(
             path,
             ErrorCode::UnsupportedFormat,
@@ -70,6 +71,10 @@ pub(crate) fn probe_error(path: &Path, error: SymphoniaError) -> AnalysisError {
             ErrorCode::UnsupportedFormat,
             "container uses an unsupported feature",
         ),
+        SymphoniaError::IoError(e) if e.kind() == io::ErrorKind::Unsupported => (
+            ErrorCode::UnsupportedFormat,
+            "container uses an unsupported feature",
+        ),
         SymphoniaError::LimitError(_) => (
             ErrorCode::ResourceExhausted,
             "container exceeded a decoder resource limit",
@@ -110,6 +115,17 @@ pub(crate) fn decoder_creation_error(path: &Path, error: SymphoniaError) -> Anal
 }
 
 pub(crate) fn runtime_error(path: &Path, message: &str, error: SymphoniaError) -> AnalysisError {
+    if let SymphoniaError::IoError(inner) = &error
+        && inner.kind() == io::ErrorKind::Unsupported
+    {
+        return analysis_error(
+            path,
+            ErrorCode::UnsupportedFormat,
+            AnalysisStage::Decode,
+            format!("unsupported audio packet: {inner}"),
+            None,
+        );
+    }
     let code = match &error {
         SymphoniaError::LimitError(_) => ErrorCode::ResourceExhausted,
         SymphoniaError::IoError(io_error) if io_error.kind() == io::ErrorKind::PermissionDenied => {

@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 
-WIRE_SCHEMA_VERSION = 4
-SUPPORTED_WIRE_SCHEMA_VERSIONS = (3, WIRE_SCHEMA_VERSION)
+WIRE_SCHEMA_VERSION = 5
+SUPPORTED_WIRE_SCHEMA_VERSIONS = (3, 4, WIRE_SCHEMA_VERSION)
 LEGACY_PROFILE = "foo_dr_meter_1_0_8_candidate_v1"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DB_TOKEN_RE = re.compile(r"^(?:-inf|[-+]?\d+\.\d{2})$")

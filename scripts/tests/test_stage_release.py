@@ -213,17 +213,22 @@ class StageReleaseTests(unittest.TestCase):
                 },
             },
         }
-        stage_release.validate_analysis_smoke(document, "0.3.0")
+        stage_release.validate_analysis_smoke(document, "0.3.0", 4)
+        for schema in (4, stage_release.WIRE_SCHEMA_VERSION):
+            candidate = {**document, "toolVersion": "0.4.0", "schemaVersion": schema}
+            stage_release.validate_analysis_smoke(candidate, "0.4.0", schema)
+        with self.assertRaisesRegex(stage_release.ReleaseError, "schemaVersion"):
+            stage_release.validate_analysis_smoke(candidate, "0.4.0", 4)
 
         changed = json.loads(json.dumps(document))
         changed["data"]["analysis"]["algorithm"]["compatibility"] = "legacy_status"
         with self.assertRaisesRegex(stage_release.ReleaseError, "must not attach"):
-            stage_release.validate_analysis_smoke(changed, "0.3.0")
+            stage_release.validate_analysis_smoke(changed, "0.3.0", 4)
 
         changed = json.loads(json.dumps(document))
         changed["data"]["analysis"]["algorithm"]["profile"] = "internal_name"
         with self.assertRaisesRegex(stage_release.ReleaseError, "must not expose"):
-            stage_release.validate_analysis_smoke(changed, "0.3.0")
+            stage_release.validate_analysis_smoke(changed, "0.3.0", 4)
 
     def test_version_tuple_accepts_toolchain_suffixes(self) -> None:
         self.assertEqual(stage_release.version_tuple("1.88"), (1, 88, 0))

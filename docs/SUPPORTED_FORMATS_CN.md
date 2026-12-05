@@ -12,6 +12,7 @@ MacinMeter 有意只公开一小块以正确性为先的解码面。这里的“
 | FLAC | FLAC | 有限、交错的 `f64` |
 | AIFF | 8/16/24/32-bit 线性整数 PCM | 有限、交错的 `f64` |
 | 非 fragmented ISO BMFF（`.m4a` / `.mp4`） | ALAC compatible version 0、16/24-bit、1–8 声道 | 有限、交错的 `f64` |
+| CAF v1 或非分片、单音轨的 ISO BMFF | APAC SQ，支持 CAC，最多 26 个解码声道 | 解码器的 Float32 精确扩展为交错 `f64` |
 
 固定的 x64 1.0.8 参考核心也接收 `f64`。产品 PCM 主链改为 `f64` 后，当前
 safe-master corpus 暴露的两处 source-f64 偏差已关闭，公开可比核心字段达到
@@ -19,7 +20,7 @@ track DR 39/39、channel DR 62/62。这不证明所有宿主、容器、运行�
 decoder 归一化已经逐位一致。
 
 解码器不使用扩展名 hint，而是直接探测文件内容。`.wav`、`.wave`、`.flac`、
-`.aif`、`.aiff`、`.m4a`、`.mp4` 只用于目录发现。显式传入的文件即使扩展名
+`.aif`、`.aiff`、`.caf`、`.m4a`、`.mp4` 只用于目录发现。显式传入的文件即使扩展名
 不同，只要内容受支持也可以打开。
 
 仓库提交的
@@ -49,6 +50,16 @@ cookie、16/24-bit、1–8 声道和标准声道几何，并要求 `mdhd`、`stt
 一致。`moov` 可以位于 `mdat` 前后，普通 metadata 与 `free` box 可以存在；edit
 list 只能缺失或是一条 identity mapping。报告中的 channel layout 仍为 `unknown`。
 
+APAC 使用进程内的 MacinDecode 解码器。CAF 从音频描述、配置和包表确定格式；MP4 从
+`apac` 音轨条目、`dapa` 配置和编辑列表确定格式。若 `moov` 在前，最后一个 APAC
+`mdat` 可以延伸至文件末尾。两者都按顺序解码全部包，仅将
+编码延迟和尾部填充之间的有效帧送入分析器。APAC 是有损编码，报告的源位深为
+`null`。含活动 BWE2 或 LRVQ 的流暂不支持。
+
+多声道输入保留解码顺序，包括 22.2 的两个 LFE 声道。HOA 报告衡量扬声器渲染前的
+系数。Symphonia 的 PCM 缓冲区最多容纳 26 路，因此全空间 HOA 最高支持四阶（25 路
+系数）。PCM 与有效帧数的核对方法见 [APAC 测试样本](../tests/fixtures/native-apac-v1/README.md)。
+
 ## 明确不可用
 
 当前稳定面不包含：
@@ -58,7 +69,7 @@ list 只能缺失或是一条 identity mapping。报告中的 channel layout 仍
   未支持的其他编码；
 - AAC（包括 M4A/MP4 内的 AAC）、MP1/MP2/MP3、Vorbis、Opus、AC-3、E-AC-3、
   DTS、DSD；
-- fragmented MP4、带视频或额外 track 的 MP4、多音轨、裁剪 edit list、ALAC
+- fragmented MP4、带视频或额外 track 的 MP4、多音轨、裁剪的 ALAC edit list、ALAC
   20/32-bit 或非 version-0、非标准 ALAC layout、raw/CAF ALAC，以及 Ogg、
   Matroska/WebM、DSF、DFF 容器；
 - FFmpeg 回退或任何外部解码进程；
@@ -98,5 +109,5 @@ frame 对齐的 block，sticky EOF，或结构化错误；空等候和解码失�
 不足的声道会被排除。如果没有声道可以参与，aggregate 的 DR 字段使用显式 `null`。
 
 报告会在不改变固定数值结果的前提下增加警告：非空输入短于一个完整分析窗口、
-当前稳定 route 不提供声道角色，因此每个可能包含 LFE 的三声道及以上文件，以及
+声道布局未知、可能包含 LFE 的三声道及以上文件，以及
 静音声道以 DR0 参与 track 聚合时，都会明确提示。

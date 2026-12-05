@@ -6,8 +6,8 @@ This repository is a virtual Cargo workspace targeting version 0.4.0:
 
 - `crates/macinmeter-domain` — valid domain types, reports, and stable errors
 - `crates/macinmeter-analysis` — the sole fixed-rule streaming analyzer
-- `crates/macinmeter-codecs` — strict in-process PCM sources; WAV/FLAC/AIFF and
-  constrained MP4/M4A + ALAC are the stable routes
+- `crates/macinmeter-codecs` — strict in-process PCM sources for WAV/FLAC/AIFF,
+  constrained MP4/M4A + ALAC, and CAF/MP4/M4A + APAC
 - `crates/macinmeter` — application façade, discovery, batch, control, wire DTO
 - `apps/macinmeter-cli` — CLI adapter and renderers
 - `tauri-app/src-tauri` — Tauri adapter; frontend is under `tauri-app/src`.
@@ -42,9 +42,10 @@ dependencies into lower layers.
   (P2) remains unimplemented.
   Every further axis stays disabled until its route/axis-specific differential,
   failure, cancellation, resource, and ADR-0007 performance gates pass.
-- WAV integer/float PCM, FLAC, AIFF integer PCM, and the ADR-0013 constrained
-  MP4/M4A + ALAC matrix remain the only stable routes until another in-process
-  Symphonia route satisfies ADR-0003's capability graduation contract.
+- WAV integer/float PCM, FLAC, AIFF integer PCM, the ADR-0013 constrained
+  MP4/M4A + ALAC matrix, and ADR-0019 serial APAC remain the only stable
+  routes until another in-process Symphonia route satisfies ADR-0003's
+  capability graduation contract.
 - `Application` is the only public file-analysis, batch, and controlled
   discovery façade. Keep `Analyzer`/`BatchRunner` crate-private; adapters must
   not bypass the shared execution domain.

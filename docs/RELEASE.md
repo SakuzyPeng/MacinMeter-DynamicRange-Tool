@@ -87,7 +87,7 @@ Verification safely extracts the archive, checks its exact member set and
 payload hashes, then runs the extracted executable:
 
 - `mdrmeter --version` must report the workspace version;
-- a committed WAV fixture must produce one schema-v4 JSON document;
+- a committed WAV fixture must produce one schema-v5 JSON document;
 - the smoke document must use the WAV integer-PCM route and contain the fixed
   algorithm parameters without internal profile or status fields.
 
