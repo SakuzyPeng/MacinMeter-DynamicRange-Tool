@@ -850,6 +850,13 @@ impl PcmSource for SymphoniaPcmSource {
     }
 
     fn read_block(&mut self) -> Result<ReadOutcome, AnalysisError> {
+        self.read_block_with_cancellation(&|| false)
+    }
+
+    fn read_block_with_cancellation(
+        &mut self,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> Result<ReadOutcome, AnalysisError> {
         if let Some(outcome) = self.terminal.replay() {
             return outcome;
         }
@@ -863,33 +870,34 @@ impl PcmSource for SymphoniaPcmSource {
             // Commit whatever the input packet order allows before taking more
             // work. A head result is returned directly from `accept`, while this
             // drain serves outcomes that were previously stalled behind it.
-            if let Some(outcome) = self.reorder.take_ready() {
-                match outcome {
-                    PacketOutcome::Decoded(packet) => return self.commit_observed(packet),
-                    PacketOutcome::Empty => continue,
-                    PacketOutcome::Failed(error) => return self.fail(error),
+            let ready = if let Some(outcome) = self.reorder.take_ready() {
+                Some(outcome)
+            } else {
+                let (index, outcome) = match self.engine.next() {
+                    Ok(EngineOutcome::Indexed { index, outcome }) => (index, outcome),
+                    Ok(EngineOutcome::Exhausted) => return self.finish_observed(),
+                    Err(error) => return self.fail(error),
+                };
+                #[cfg(feature = "performance-probes")]
+                let stalled = index != self.reorder.next_index();
+                let accepted = self.reorder.accept(index, outcome);
+                #[cfg(feature = "performance-probes")]
+                if let Some(probe) = self.probe.as_ref() {
+                    let (packets, bytes) = self.reorder.pending_geometry();
+                    probe.observe_reorder(stalled, packets, bytes);
                 }
-            }
-
-            let (index, outcome) = match self.engine.next() {
-                Ok(EngineOutcome::Indexed { index, outcome }) => (index, outcome),
-                Ok(EngineOutcome::Exhausted) => return self.finish_observed(),
-                Err(error) => return self.fail(error),
+                match accepted {
+                    Ok(ready) => ready,
+                    Err(error) => return self.fail(error),
+                }
             };
-            #[cfg(feature = "performance-probes")]
-            let stalled = index != self.reorder.next_index();
-            let accepted = self.reorder.accept(index, outcome);
-            #[cfg(feature = "performance-probes")]
-            if let Some(probe) = self.probe.as_ref() {
-                let (packets, bytes) = self.reorder.pending_geometry();
-                probe.observe_reorder(stalled, packets, bytes);
-            }
-            match accepted {
-                Ok(Some(PacketOutcome::Decoded(packet))) => {
-                    return self.commit_observed(packet);
+            match ready {
+                Some(PacketOutcome::Decoded(packet)) => return self.commit_observed(packet),
+                Some(PacketOutcome::Failed(error)) => return self.fail(error),
+                Some(PacketOutcome::Empty) if is_cancelled() => {
+                    return self.fail(AnalysisError::cancelled());
                 }
-                Ok(Some(PacketOutcome::Empty)) | Ok(None) => {}
-                Ok(Some(PacketOutcome::Failed(error))) | Err(error) => return self.fail(error),
+                Some(PacketOutcome::Empty) | None => {}
             }
         }
     }

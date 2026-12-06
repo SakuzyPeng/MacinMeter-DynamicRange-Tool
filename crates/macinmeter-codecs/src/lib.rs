@@ -213,6 +213,17 @@ pub trait PcmSource {
     /// and may never resume with data.
     fn read_block(&mut self) -> Result<ReadOutcome, DecodeError>;
 
+    /// Like `read_block`, with an application cancellation check between
+    /// packets that produce no PCM. The caller checks before each block read.
+    /// Sources that never skip packets can use the default implementation.
+    #[doc(hidden)]
+    fn read_block_with_cancellation(
+        &mut self,
+        _is_cancelled: &dyn Fn() -> bool,
+    ) -> Result<ReadOutcome, DecodeError> {
+        self.read_block()
+    }
+
     /// Return progress in decoded PCM frames.
     fn progress(&self) -> DecodeProgress;
 

@@ -612,7 +612,7 @@ impl Analyzer {
         // thread exists, exactly as an over-wide FLAC reorder window does.
         ensure_not_cancelled(control)?;
         let started = observation.decode.start();
-        let first = read_checked(&mut opened, &pcm, display_path);
+        let first = read_checked(&mut opened, &pcm, display_path, control);
         observation.decode.stop(started);
         let first = first?;
 
@@ -1068,7 +1068,7 @@ fn analyze_overlapped(
             loop {
                 ensure_not_cancelled(control)?;
                 let started = observation.decode.start();
-                let block = read_checked(opened, &pcm, display_path);
+                let block = read_checked(opened, &pcm, display_path, control);
                 observation.decode.stop(started);
                 let Some(block) = block? else {
                     emit_decode_progress(opened, item_index, control, display_path);
@@ -1145,7 +1145,7 @@ fn analyze_serially(
     loop {
         ensure_not_cancelled(control)?;
         let started = observation.decode.start();
-        let block = read_checked(opened, pcm, display_path);
+        let block = read_checked(opened, pcm, display_path, control);
         observation.decode.stop(started);
         let block = block?;
         let Some(block) = block else {
@@ -1173,8 +1173,12 @@ fn read_checked(
     opened: &mut OpenedAudio,
     pcm: &PcmStreamInfo,
     display_path: &str,
+    control: &ExecutionControl<'_>,
 ) -> Result<Option<PcmBlock>, AnalysisError> {
-    match opened.reader.read_block()? {
+    match opened
+        .reader
+        .read_block_with_cancellation(&|| control.cancellation.is_cancelled())?
+    {
         ReadOutcome::Data(block) => {
             if block.channels() != pcm.spec.channels {
                 return Err(AnalysisError::new(

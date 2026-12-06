@@ -216,6 +216,35 @@ fn an_active_bwe2_packet_returns_an_explicit_terminal_error() {
 }
 
 #[test]
+fn cancellation_interrupts_consecutive_priming_and_padding_packets() {
+    for priming in [0_i32, 3072] {
+        let mut bytes = fs::read(fixture("hoa1.caf")).unwrap();
+        let pakt = bytes.windows(4).position(|w| w == b"pakt").unwrap() + 12;
+        // One valid packet and three fully trimmed packets at either end.
+        bytes[pakt + 8..pakt + 16].copy_from_slice(&1024_i64.to_be_bytes());
+        bytes[pakt + 16..pakt + 20].copy_from_slice(&priming.to_be_bytes());
+        bytes[pakt + 20..pakt + 24].copy_from_slice(&(3072 - priming).to_be_bytes());
+        let file = TestFile::new("caf", &bytes);
+        let mut reader = DecoderFactory::new().open(file.path()).unwrap().reader;
+        if priming == 0 {
+            assert!(matches!(reader.read_block().unwrap(), ReadOutcome::Data(_)));
+        }
+        let progress = reader.progress();
+        let checks = std::cell::Cell::new(0);
+        let error = reader
+            .read_block_with_cancellation(&|| {
+                checks.set(checks.get() + 1);
+                checks.get() == 2
+            })
+            .unwrap_err();
+        assert_eq!(error, AnalysisError::cancelled());
+        assert_eq!(reader.read_block().unwrap_err(), error);
+        assert_eq!(reader.progress(), progress);
+        assert!(!progress.is_eof());
+    }
+}
+
+#[test]
 fn a_bad_padding_packet_fails_after_all_valid_frames_and_the_error_is_sticky() {
     let mut bytes = fs::read(fixture("hoa1.caf")).unwrap();
     let pakt = bytes.windows(4).position(|w| w == b"pakt").unwrap() + 12;
