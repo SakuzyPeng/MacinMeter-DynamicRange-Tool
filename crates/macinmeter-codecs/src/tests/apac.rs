@@ -142,6 +142,39 @@ fn a_terminal_mp4_mdat_can_extend_to_eof_for_apac() {
 }
 
 #[test]
+fn compact_mp4_sample_sizes_are_recognized_but_unsupported() {
+    let mut bytes = fs::read(fixture("stereo.m4a")).unwrap();
+    let tag = bytes.windows(4).position(|w| w == b"stsz").unwrap();
+    let count = u32::from_be_bytes(bytes[tag + 12..tag + 16].try_into().unwrap()) as usize;
+    let entries = tag + 16;
+    let end = entries + 4 * count;
+    let compact_end = entries + 2 * count;
+
+    // Preserve the sample sizes and every subsequent box offset. A sibling
+    // free box fills the space saved by the 16-bit entries.
+    for i in 0..count {
+        let old = entries + 4 * i;
+        let size = u32::from_be_bytes(bytes[old..old + 4].try_into().unwrap());
+        let new = entries + 2 * i;
+        bytes[new..new + 2].copy_from_slice(&u16::try_from(size).unwrap().to_be_bytes());
+    }
+    let box_size = u32::try_from(compact_end - (tag - 4)).unwrap();
+    bytes[tag - 4..tag].copy_from_slice(&box_size.to_be_bytes());
+    bytes[tag..tag + 4].copy_from_slice(b"stz2");
+    bytes[tag + 8..tag + 12].copy_from_slice(&16_u32.to_be_bytes());
+    bytes[compact_end..compact_end + 4]
+        .copy_from_slice(&((end - compact_end) as u32).to_be_bytes());
+    bytes[compact_end + 4..compact_end + 8].copy_from_slice(b"free");
+    let file = TestFile::new("m4a", &bytes);
+    let error = expect_open_error(file.path());
+    assert_eq!(
+        (error.code, error.stage),
+        (ErrorCode::UnsupportedFormat, AnalysisStage::Probe)
+    );
+    assert!(error.message.contains("stz2"));
+}
+
+#[test]
 fn an_invalid_late_mp4_sample_extent_cannot_end_the_track_successfully() {
     let mut bytes = fs::read(fixture("stereo.m4a")).unwrap();
     let stsz = bytes.windows(4).position(|w| w == b"stsz").unwrap();

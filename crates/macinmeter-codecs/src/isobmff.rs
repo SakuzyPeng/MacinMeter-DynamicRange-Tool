@@ -665,12 +665,14 @@ fn inspect_sample_table<R: Read + Seek>(
     let mut stsd = None;
     let mut stts = None;
     let mut stsz = None;
+    let mut stz2 = None;
     while position < stbl.end {
         let header = read_box_header(reader, path, position, stbl.end)?;
         match &header.kind {
             b"stsd" => set_unique(path, &mut stsd, header, "stsd")?,
             b"stts" => set_unique(path, &mut stts, header, "stts")?,
             b"stsz" => set_unique(path, &mut stsz, header, "stsz")?,
+            b"stz2" => set_unique(path, &mut stz2, header, "stz2")?,
             _ => {}
         }
         position = header.end;
@@ -680,6 +682,20 @@ fn inspect_sample_table<R: Read + Seek>(
         path,
         stsd.ok_or_else(|| missing_box(path, "stbl", "stsd"))?,
     )?;
+    if entry.kind == *b"apac" && stz2.is_some() {
+        if stsz.is_some() {
+            return Err(malformed(
+                path,
+                "APAC track contains both stsz and stz2 sample size tables",
+                None,
+            ));
+        }
+        return Err(unsupported(
+            path,
+            "APAC compact sample size tables (stz2) are unsupported",
+            None,
+        ));
+    }
     Ok(SampleTable { entry, stts, stsz })
 }
 
