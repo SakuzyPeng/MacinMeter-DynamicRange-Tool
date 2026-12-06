@@ -57,8 +57,17 @@ pub(crate) struct ApacFormat {
 }
 
 impl ApacFormat {
-    pub(crate) fn ambisonic_order(&self) -> Option<u32> {
-        self.media.track().layout.ambisonic_order
+    pub(crate) fn ambisonic_warning(&self) -> Option<String> {
+        let layout = &self.media.track().layout;
+        // Even partial HOA layouts have an ambisonic channel ordering.
+        layout.ambisonic_channel_order.as_ref()?;
+        let order = layout
+            .ambisonic_order
+            .map(|n| format!(" order-{n}"))
+            .unwrap_or_default();
+        Some(format!(
+            "APAC{order} ambisonic DR measures the decoded coefficients in stream order before speaker rendering"
+        ))
     }
 }
 

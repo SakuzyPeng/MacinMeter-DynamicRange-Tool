@@ -7,6 +7,7 @@ All audio here is synthetic. Normal tests read the committed bytes.
 | `stereo.caf`, `stereo.m4a` | The same nine SQ packets with CAC, at 48 kHz. The first 2,048 frames are encoder delay and the final 69 are padding, leaving 7,099 frames. |
 | `stereo-f32.wav` | Independent `mapac decode-sq stereo.caf -o stereo-f32.wav` export. The normalized, interleaved little-endian f64 SHA-256 is `8879e3f5ec3a0dfdbfe9943ef9a6d32c038e63507df6bc9a5a883d5357afe5e5`. |
 | `hoa1.caf`, `surround-22-2.mp4` | Four ACN coefficients at 44.1 kHz and 24 discrete channels at 48 kHz respectively. Each contains the upstream first packet and three continuations, with 35 priming and 17 padding frames. |
+| `hoa-partial-3.caf` | Three ACN coefficients at 48 kHz, using the cookie and packet from the three-coefficient boundary in upstream `data/hoa-partial-state-v1.json`. All 1,024 frames are valid. |
 | `hoa4.caf`, `limits/hoa5.caf`, `limits/hoa8.m4a` | Single-packet HOA boundary vectors with 25, 36 and 81 coefficients. The last two exercise the Symphonia plane limit and the product analysis limit. |
 | `limits/active-bwe2.caf` | Active BWE2 in one stereo packet, from the upstream `bwe2_vectors.source_case()`, with the `spectrum_vectors.cookie(48000)` configuration. |
 

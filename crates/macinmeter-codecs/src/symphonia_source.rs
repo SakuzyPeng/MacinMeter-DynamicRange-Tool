@@ -131,11 +131,11 @@ fn open_source_with_pool_options(
     };
     let apac = matches!(signature, ContainerSignature::Caf | ContainerSignature::Mp4)
         && alac_info.is_none();
-    let (format, ambisonic_order): (Box<dyn FormatReader>, _) = if apac {
+    let (format, ambisonic_warning): (Box<dyn FormatReader>, _) = if apac {
         let format =
             ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
-        let order = format.ambisonic_order();
-        (Box::new(format), order)
+        let warning = format.ambisonic_warning();
+        (Box::new(format), warning)
     } else {
         let probed = symphonia::default::get_probe()
             .format(
@@ -200,7 +200,7 @@ fn open_source_with_pool_options(
         (stream_spec, channels, Some(info.pcm.bits_per_sample))
     } else {
         let (mut stream_spec, channels) = stream_spec(path, &codec_params)?;
-        if ambisonic_order.is_some() {
+        if ambisonic_warning.is_some() {
             stream_spec.channel_layout = ChannelLayout::KnownNoLfe;
         }
         let bits_per_sample = source_bits_per_sample(&codec_params);
@@ -367,9 +367,7 @@ fn open_source_with_pool_options(
         diagnostics: DecodeDiagnostics {
             backend: BACKEND.to_owned(),
             decoded_frames: 0,
-            warnings: ambisonic_order.map(|order| format!(
-                "APAC order-{order} ambisonic DR measures the decoded coefficients in stream order before speaker rendering"
-            )).into_iter().collect(),
+            warnings: ambisonic_warning.into_iter().collect(),
         },
     };
 

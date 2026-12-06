@@ -296,21 +296,33 @@ fn apac_reports_match_the_independent_pcm_export() {
         assert_eq!(report.analysis(), pcm.analysis());
         assert_eq!(report.diagnostics(), pcm.diagnostics());
     }
-    let hoa = app
-        .analyze_file(AnalyzeRequest::new(fixture("native-apac-v1/hoa1.caf")))
-        .unwrap();
-    assert!(
-        hoa.diagnostics()
-            .warnings
-            .iter()
-            .any(|w| w.contains("ambisonic") && w.contains("coefficients"))
-    );
-    assert!(
-        !hoa.diagnostics()
-            .warnings
-            .iter()
-            .any(|w| w.contains("may therefore include LFE"))
-    );
+    for (file, warning_prefix) in [
+        ("hoa1.caf", "APAC order-1 ambisonic DR"),
+        ("hoa-partial-3.caf", "APAC ambisonic DR"),
+    ] {
+        let hoa = app
+            .analyze_file(AnalyzeRequest::new(fixture(&format!(
+                "native-apac-v1/{file}"
+            ))))
+            .unwrap();
+        assert_eq!(
+            hoa.pcm().spec.channel_layout,
+            macinmeter::ChannelLayout::KnownNoLfe
+        );
+        let warnings = &hoa.diagnostics().warnings;
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.starts_with(warning_prefix) && w.contains("coefficients")),
+            "{file}: {warnings:?}"
+        );
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| w.contains("may therefore include LFE")),
+            "{file}"
+        );
+    }
 }
 
 #[test]
