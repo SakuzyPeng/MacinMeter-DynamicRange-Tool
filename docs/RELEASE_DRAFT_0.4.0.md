@@ -23,6 +23,27 @@ The `macinmeter-cli-0.4.0-…` archives contain the standalone `mdrmeter` comman
 系统字体版使用本机字体，下载体积更小。两者使用同一套 DR 算法。
 `macinmeter-cli-0.4.0-…` 压缩包提供独立的 `mdrmeter` 命令。
 
+## Audio analysis / 音频分析
+
+The GUI and CLI now analyze Apple Positional Audio Codec (APAC) tracks in CAF
+and single-track, unfragmented M4A or MP4 files. Discrete layouts, including
+22.2, use fast Float32 decoding with up to eight workers shared across the
+batch. HOA and composite streams use the original decoder. HOA results measure
+the coefficients before speaker rendering. Cancelling a desktop batch keeps
+completed tracks available for inspection and export.
+
+GUI 和 CLI 新增 APAC 支持，可分析 CAF 及单音轨、非分片的 M4A 或 MP4 文件。
+包括 22.2 在内的离散声道采用 Float32 快速解码，整批文件共享最多 8 个工作线程。
+HOA 和组合流沿用原解码器，HOA 的 DR 衡量扬声器渲染前的系数。取消桌面批量分析后，
+仍可查看和导出已完成的曲目。
+
+CLI JSON output now uses schema version 5. Consumers that validate the schema
+version or format identifiers should accept `5`, the `caf` container and the
+`apac` codec. APAC reports carry `null` for source bit depth.
+
+CLI JSON 输出升级到 schema 5。校验版本或格式枚举的程序需接受版本 `5`、容器
+`caf` 和编码 `apac`。APAC 报告的源位深为 `null`。
+
 ## Upgrading / 升级
 
 Close MacinMeter first. On macOS, drag the app into Applications and confirm

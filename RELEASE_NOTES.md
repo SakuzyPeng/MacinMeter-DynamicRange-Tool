@@ -1,6 +1,15 @@
 # Release Notes / 发布说明
 
-## v0.4.0 (unreleased) – Desktop GUI / 桌面应用（待发布）
+## v0.4.0 (unreleased) – Desktop GUI and APAC / 桌面应用与 APAC（待发布）
+
+The GUI and CLI support APAC in CAF and single-track, unfragmented M4A or MP4.
+Discrete layouts use fast Float32 decoding with up to eight workers shared
+across the batch. HOA and composite streams keep the original decoder. CLI
+JSON advances to schema 5 and adds the `caf` container and `apac` codec.
+
+GUI 和 CLI 支持 CAF 以及单音轨、非分片 M4A 或 MP4 中的 APAC。离散声道使用
+Float32 快速解码，整批共享最多 8 个工作线程。HOA 和组合流沿用原解码器。
+CLI JSON 升级至 schema 5，新增 `caf` 容器和 `apac` 编码。
 
 Cancelling a desktop batch keeps finished files available for inspection, copying
 and export. / 桌面版取消批量分析后，已完成的文件仍可查看详情、复制和导出。
