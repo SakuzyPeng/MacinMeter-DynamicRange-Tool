@@ -31,34 +31,65 @@ fn both_apac_containers_pass_the_pcm_contract_against_the_float32_export() {
 
 #[test]
 fn spatial_streams_preserve_all_planes_and_select_their_qualified_engine() {
+    use macinmeter_domain::ChannelRole::*;
+    let acn = |count| ChannelLayout::Known {
+        positions: (0..count).map(AmbisonicAcn).collect(),
+    };
     let factory = DecoderFactory::with_application_reservation(worker_reservation(4));
     for (name, channels, frames, layout, digest) in [
         (
             "hoa1.caf",
             4,
             4_044,
-            ChannelLayout::KnownNoLfe,
+            acn(4),
             "0d97b64208c6fcc08a325169a7fd014110c794554ac543c1a743fd178d2e4a6d",
         ),
         (
             "hoa4.caf",
             25,
             1_024,
-            ChannelLayout::KnownNoLfe,
+            acn(25),
             "8a2392bcea68ad5c002d91011017885b7fcdabfe259b62f799639e3b6ab0fc15",
         ),
         (
             "surround-22-2.mp4",
             24,
             4_044,
-            ChannelLayout::Unknown,
+            ChannelLayout::Known {
+                positions: vec![
+                    WideLeft,
+                    WideRight,
+                    FrontCenter,
+                    Lfe2,
+                    BackLeft,
+                    BackRight,
+                    FrontLeft,
+                    FrontRight,
+                    BackCenter,
+                    Lfe3,
+                    SideLeft,
+                    SideRight,
+                    TopFrontLeft,
+                    TopFrontRight,
+                    TopFrontCenter,
+                    TopCenter,
+                    TopRearLeft,
+                    TopRearRight,
+                    TopMiddleLeft,
+                    TopMiddleRight,
+                    TopRearCenter,
+                    BottomCenter,
+                    BottomLeft,
+                    BottomRight,
+                ],
+            },
             "665fc74933affb70fe93d9796b3eeff5fffa786203a3203c5a85d47cc613b130",
         ),
     ] {
         let (mut opened, execution) = factory.open_with_execution(&fixture(name)).unwrap();
         assert_eq!(
             execution.engine(),
-            if layout == ChannelLayout::Unknown {
+            if name == "surround-22-2.mp4" {
                 DecodeEngineKind::ApacPacketWorkers
             } else {
                 DecodeEngineKind::Serial
@@ -67,6 +98,9 @@ fn spatial_streams_preserve_all_planes_and_select_their_qualified_engine() {
         assert_eq!(execution.max_pcm_block_bytes(), None);
         assert_eq!(opened.source.channels.get(), channels);
         assert_eq!(opened.reader.stream_info().spec.channel_layout, layout);
+        for i in 0..channels as usize {
+            assert_eq!(layout.is_lfe(i), Some(channels == 24 && matches!(i, 3 | 9)));
+        }
         let mut hash = Sha256::new();
         while let ReadOutcome::Data(block) = opened.reader.read_block().unwrap() {
             assert_block_geometry(&block, opened.source.channels);

@@ -75,8 +75,7 @@ counts preserves PCM exactly. Earlier releases used the frozen decoder, so their
 sample values and detailed measurements can differ slightly. HOA and composite
 streams retain frozen serial decoding.
 
-Discrete layouts retain the decoder's channel order, including both LFE lanes in
-22.2. HOA reports measure the decoded coefficients before speaker rendering. The
+Reports preserve the validated output layout in decoder order, including LFE2 and LFE3 at channels 4 and 10 in 22.2 and ACN indices for ambisonic streams. HOA reports measure the decoded coefficients before speaker rendering. The
 Symphonia PCM buffer can carry 26 planes, so full-sphere HOA fits through order
 4 (25 coefficients). The [APAC fixtures](../tests/fixtures/native-apac-v1/README.md)
 document the PCM and frame-count checks.

@@ -504,6 +504,17 @@ fn alac_m4a_stdout_and_mp4_output_file_use_the_shared_application_report() {
 }
 
 #[test]
+fn apac_human_output_identifies_both_22_2_lfe_channels() {
+    let input = fixture("native-apac-v1/surround-22-2.mp4");
+    let output = run(["analyze".as_ref(), input.as_os_str()]);
+    assert_code(&output, 0);
+    let report = std::str::from_utf8(&output.stdout).unwrap();
+    assert!(report.contains("CH 4 (LFE2):"));
+    assert!(report.contains("CH 10 (LFE3):"));
+    assert!(!report.contains("may therefore include LFE"));
+}
+
+#[test]
 fn apac_single_and_batch_reports_use_the_valid_audio_timeline() {
     let input = fixture("native-apac-v1/stereo.m4a");
     let single = run([

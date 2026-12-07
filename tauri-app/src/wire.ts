@@ -41,6 +41,27 @@ export type ChannelRole =
   | "back_right"
   | "side_left"
   | "side_right"
+  | "mono"
+  | "left_surround"
+  | "right_surround"
+  | "wide_left"
+  | "wide_right"
+  | "back_center"
+  | "lfe2"
+  | "lfe3"
+  | "top_front_left"
+  | "top_front_center"
+  | "top_front_right"
+  | "top_center"
+  | "top_middle_left"
+  | "top_middle_right"
+  | "top_rear_left"
+  | "top_rear_center"
+  | "top_rear_right"
+  | "bottom_left"
+  | "bottom_right"
+  | "bottom_center"
+  | { ambisonic_acn: number }
   | "other";
 
 export type ChannelLayout =

@@ -8,8 +8,8 @@
 
 use crate::i18n::{Language, t, tf};
 use macinmeter::{
-    AnalysisError, AnalysisReport, ChannelLayout, ChannelOutcome, ChannelResult, ChannelRole,
-    DecodedDuration, FiniteF32, PhaseTimings,
+    AnalysisError, AnalysisReport, ChannelOutcome, ChannelResult, DecodedDuration, FiniteF32,
+    PhaseTimings,
 };
 use serde::Serialize;
 use std::time::Duration;
@@ -107,21 +107,13 @@ pub fn file_name(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-pub fn channel_role(report: &AnalysisReport, index: usize) -> Option<&'static str> {
-    let ChannelLayout::Known { positions } = &report.pcm().spec.channel_layout else {
-        return None;
-    };
-    Some(match positions.get(index)? {
-        ChannelRole::FrontLeft => "FL",
-        ChannelRole::FrontRight => "FR",
-        ChannelRole::FrontCenter => "FC",
-        ChannelRole::Lfe => "LFE",
-        ChannelRole::BackLeft => "BL",
-        ChannelRole::BackRight => "BR",
-        ChannelRole::SideLeft => "SL",
-        ChannelRole::SideRight => "SR",
-        ChannelRole::Other => "OTHER",
-    })
+pub fn channel_role(report: &AnalysisReport, index: usize) -> Option<String> {
+    report
+        .pcm()
+        .spec
+        .channel_layout
+        .role(index)
+        .map(ToString::to_string)
 }
 
 fn rounded_millis(duration: Duration) -> u128 {
@@ -173,8 +165,11 @@ pub fn phase_lines(language: Language, timings: PhaseTimings, batch: bool) -> St
     .join("\n")
 }
 
-fn channel_markdown(channel: &ChannelResult) -> String {
-    let label = format!("CH {}", channel.channel_index + 1);
+fn channel_markdown(report: &AnalysisReport, channel: &ChannelResult) -> String {
+    let mut label = format!("CH {}", channel.channel_index + 1);
+    if let Some(role) = channel_role(report, channel.channel_index) {
+        label.push_str(&format!(" · {role}"));
+    }
     match &channel.outcome {
         ChannelOutcome::Measured { measurement } => format!(
             "| {label} | DR{} | {:.4} dB |",
@@ -220,7 +215,7 @@ pub fn entry_markdown(
         .analysis()
         .channels()
         .iter()
-        .map(channel_markdown)
+        .map(|channel| channel_markdown(report, channel))
         .collect();
     markdown.push_str(&rows.join("\n"));
     markdown.push_str("\n\n");

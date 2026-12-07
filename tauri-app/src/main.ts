@@ -434,16 +434,37 @@ const channelRole = (report: AnalysisReport, index: number): string | null => {
     back_right: "BR",
     side_left: "SL",
     side_right: "SR",
+    mono: "Mono",
+    left_surround: "Ls",
+    right_surround: "Rs",
+    wide_left: "Lw",
+    wide_right: "Rw",
+    back_center: "Cs",
+    lfe2: "LFE2",
+    lfe3: "LFE3",
+    top_front_left: "Vhl",
+    top_front_center: "Vhc",
+    top_front_right: "Vhr",
+    top_center: "Ts",
+    top_middle_left: "Ltm",
+    top_middle_right: "Rtm",
+    top_rear_left: "Ltr",
+    top_rear_center: "Ctr",
+    top_rear_right: "Rtr",
+    bottom_left: "Lb",
+    bottom_right: "Rb",
+    bottom_center: "Cb",
     other: "OTHER",
   };
   const role = layout.positions[index];
+  if (typeof role === "object") return `ACN${role.ambisonic_acn}`;
   return role ? (roles[role] ?? role) : null;
 };
 
 const renderChannel = (report: AnalysisReport, channel: ChannelResult): string => {
   const role = channelRole(report, channel.channelIndex);
   const roleTag = role
-    ? `<span class="tag${role === "LFE" ? " warning" : ""}">${escapeHtml(role)}</span>`
+    ? `<span class="tag${["LFE", "LFE2", "LFE3"].includes(role) ? " warning" : ""}">${escapeHtml(role)}</span>`
     : "";
   const label = `<span class="channel-label">CH ${channel.channelIndex + 1}${roleTag}</span>`;
   if (channel.outcome.status === "measured") {
@@ -1078,8 +1099,9 @@ const renderPhaseTimings = (): void => {
   ].join("\n");
 };
 
-const channelMarkdown = (channel: ChannelResult): string => {
-  const label = `CH ${channel.channelIndex + 1}`;
+const channelMarkdown = (report: AnalysisReport, channel: ChannelResult): string => {
+  const role = channelRole(report, channel.channelIndex);
+  const label = `CH ${channel.channelIndex + 1}${role ? ` · ${role}` : ""}`;
   if (channel.outcome.status === "measured") {
     return `| ${label} | DR${channel.outcome.measurement.roundedDr} | ${channel.outcome.measurement.drDb.toFixed(4)} dB |`;
   }
@@ -1092,10 +1114,11 @@ const formatEntryMarkdown = (entry: DisplayEntry): string => {
   if (!hidePath) markdown += `**${t("md.path")}**: ${entry.displayPath}\n\n`;
   if (entry.error) return `${markdown}**${t("md.error")}**: ${entry.error.message}\n`;
   if (!entry.report) return markdown;
-  const aggregate = entry.report.analysis.aggregates.track;
+  const report = entry.report;
+  const aggregate = report.analysis.aggregates.track;
   markdown += `| ${t("md.channel")} | ${t("md.displayDr")} | ${t("md.preciseDr")} |\n`;
   markdown += "|---|---:|---:|\n";
-  markdown += `${entry.report.analysis.channels.map(channelMarkdown).join("\n")}\n\n`;
+  markdown += `${report.analysis.channels.map((channel) => channelMarkdown(report, channel)).join("\n")}\n\n`;
   if (aggregate.roundedDr !== null && aggregate.drDb !== null) {
     markdown += `**Track DR${aggregate.roundedDr}** · ${aggregate.drDb.toFixed(4)} dB\n`;
   }

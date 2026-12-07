@@ -129,7 +129,7 @@ struct ReportBody {
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     channel: String,
-    role: Option<&'static str>,
+    role: Option<String>,
     cells: RowCells,
 }
 
@@ -1065,7 +1065,7 @@ fn lay_out_table(pen: &mut Pen<'_>, report: &ReportBody, top: f32) -> f32 {
     }
     for row in &report.rows {
         let mut width = pen.width(&row.channel, label);
-        if let Some(role) = row.role {
+        if let Some(role) = row.role.as_deref() {
             width += 6.0 + tag_width(pen, role);
         }
         content[0] = content[0].max(width);
@@ -1115,11 +1115,11 @@ fn lay_out_table(pen: &mut Pen<'_>, report: &ReportBody, top: f32) -> f32 {
     for (index, row) in report.rows.iter().enumerate() {
         let text_top = y + 9.0;
         pen.text(text_x(0), text_top, line, label, &row.channel);
-        if let Some(role) = row.role {
+        if let Some(role) = row.role.as_deref() {
             // .tag: an 18 px pill, 6 px after the channel label.
             let pill_x = text_x(0) + pen.width(&row.channel, label) + 6.0;
             let width = tag_width(pen, role);
-            let (ink, fill) = if role == "LFE" {
+            let (ink, fill) = if matches!(role, "LFE" | "LFE2" | "LFE3") {
                 (theme::WARNING, theme::WARNING_SOFT)
             } else {
                 (theme::ACCENT_STRONG, theme::ACCENT_SOFT)
@@ -1193,7 +1193,7 @@ fn lay_out_compact_channels(pen: &mut Pen<'_>, report: &ReportBody, top: f32) ->
             y += 1.0;
         }
         y += 9.0;
-        let title = match row.role {
+        let title = match row.role.as_deref() {
             Some(role) => format!("{} · {role}", row.channel),
             None => row.channel.clone(),
         };

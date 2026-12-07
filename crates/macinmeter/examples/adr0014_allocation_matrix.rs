@@ -313,6 +313,9 @@ fn layout_bits(digest: &mut Sha256, layout: &ChannelLayout) {
             digest.update((positions.len() as u64).to_le_bytes());
             for role in positions {
                 digest.update([role_tag(role)]);
+                if let macinmeter::ChannelRole::AmbisonicAcn(index) = role {
+                    digest.update(index.to_le_bytes());
+                }
             }
         }
     }
@@ -334,6 +337,27 @@ const fn role_tag(role: &macinmeter::ChannelRole) -> u8 {
         ChannelRole::SideLeft => 6,
         ChannelRole::SideRight => 7,
         ChannelRole::Other => 8,
+        ChannelRole::Mono => 9,
+        ChannelRole::LeftSurround => 10,
+        ChannelRole::RightSurround => 11,
+        ChannelRole::WideLeft => 12,
+        ChannelRole::WideRight => 13,
+        ChannelRole::BackCenter => 14,
+        ChannelRole::Lfe2 => 15,
+        ChannelRole::Lfe3 => 16,
+        ChannelRole::TopFrontLeft => 17,
+        ChannelRole::TopFrontCenter => 18,
+        ChannelRole::TopFrontRight => 19,
+        ChannelRole::TopCenter => 20,
+        ChannelRole::TopMiddleLeft => 21,
+        ChannelRole::TopMiddleRight => 22,
+        ChannelRole::TopRearLeft => 23,
+        ChannelRole::TopRearCenter => 24,
+        ChannelRole::TopRearRight => 25,
+        ChannelRole::BottomLeft => 26,
+        ChannelRole::BottomRight => 27,
+        ChannelRole::BottomCenter => 28,
+        ChannelRole::AmbisonicAcn(_) => 29,
     }
 }
 

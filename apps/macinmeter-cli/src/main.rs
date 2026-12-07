@@ -294,10 +294,13 @@ fn render_analysis(
     ));
 
     for channel in analysis.channels() {
+        let mut label = format!("CH {}", channel.channel_index + 1);
+        if let Some(role) = report.pcm().spec.channel_layout.role(channel.channel_index) {
+            label.push_str(&format!(" ({role})"));
+        }
         match &channel.outcome {
             ChannelOutcome::Measured { measurement } => output.push_str(&format!(
-                "CH {}: DR{} ({:.4} dB), overall RMS {} dBFS, selected DR peak {:.8}\n",
-                channel.channel_index + 1,
+                "{label}: DR{} ({:.4} dB), overall RMS {} dBFS, selected DR peak {:.8}\n",
                 measurement.rounded_dr,
                 measurement.dr_db.get(),
                 format_dbfs(channel.report.overall_rms_dbfs),
@@ -307,12 +310,10 @@ fn render_analysis(
                 frames,
                 valid_windows,
             } => output.push_str(&format!(
-                "CH {}: silent — DR0 contribution, overall RMS -inf dBFS ({frames} frames, {valid_windows} windows)\n",
-                channel.channel_index + 1,
+                "{label}: silent — DR0 contribution, overall RMS -inf dBFS ({frames} frames, {valid_windows} windows)\n",
             )),
             ChannelOutcome::InsufficientData { frames } => output.push_str(&format!(
-                "CH {}: insufficient data ({frames} frames)\n",
-                channel.channel_index + 1
+                "{label}: insufficient data ({frames} frames)\n",
             )),
         }
     }

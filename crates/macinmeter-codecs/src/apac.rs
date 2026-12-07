@@ -73,6 +73,11 @@ impl ApacFormat {
         Ok(Some(decoder))
     }
 
+    pub(crate) fn channel_layout(&self) -> macinmeter_domain::ChannelLayout {
+        let track = self.media.track();
+        output_layout(&track.layout, track.channels)
+    }
+
     pub(crate) fn ambisonic_warning(&self) -> Option<String> {
         let layout = &self.media.track().layout;
         // Even partial HOA layouts have an ambisonic channel ordering.
@@ -85,6 +90,87 @@ impl ApacFormat {
             "APAC{order} ambisonic DR measures the decoded coefficients in stream order before speaker rendering"
         ))
     }
+}
+
+// MacinDecode validates the cookie and exposes the *output* layout, including
+// the routed channel descriptions for composite streams. Tagged layouts use
+// the Core Audio label order recorded in its hoa-source-layout-format-v1 table.
+fn output_layout(
+    layout: &apac_core::ChannelLayout,
+    channels: u32,
+) -> macinmeter_domain::ChannelLayout {
+    use macinmeter_domain::{ChannelLayout, ChannelRole};
+    if layout.ambisonic_channel_order.as_deref() == Some("ACN") {
+        return ChannelLayout::Known {
+            positions: (0..channels)
+                .map(|n| ChannelRole::AmbisonicAcn(n as u16))
+                .collect(),
+        };
+    }
+    let positions: Option<Vec<_>> =
+        if layout.tag == 0 && layout.descriptions.len() == channels as usize {
+            layout
+                .descriptions
+                .iter()
+                .map(|d| core_audio_role(d.label))
+                .collect()
+        } else {
+            let ids: &[u32] = match (layout.tag >> 16, layout.tag & 0xffff) {
+                (100, 1) => &[42],
+                (101, 2) => &[1, 2],
+                (121, 6) => &[1, 2, 3, 4, 5, 6],
+                (128, 8) => &[1, 2, 3, 4, 5, 6, 33, 34],
+                (192, 12) => &[1, 2, 3, 4, 5, 6, 33, 34, 13, 15, 52, 54],
+                (193, 16) => &[1, 2, 3, 4, 5, 6, 33, 34, 35, 36, 13, 15, 49, 51, 52, 54],
+                (204, 24) => &[
+                    35, 36, 3, 37, 33, 34, 1, 2, 9, 62, 55, 56, 13, 15, 14, 12, 52, 54, 49, 51, 53,
+                    59, 57, 58,
+                ],
+                _ => return ChannelLayout::Unknown,
+            };
+            ids.iter().copied().map(core_audio_role).collect()
+        };
+    positions
+        .filter(|p| p.len() == channels as usize)
+        .map_or(ChannelLayout::Unknown, |positions| ChannelLayout::Known {
+            positions,
+        })
+}
+
+fn core_audio_role(id: u32) -> Option<macinmeter_domain::ChannelRole> {
+    use macinmeter_domain::ChannelRole::*;
+    Some(match id {
+        1 => FrontLeft,
+        2 => FrontRight,
+        3 => FrontCenter,
+        4 => Lfe,
+        5 => LeftSurround,
+        6 => RightSurround,
+        9 => BackCenter,
+        12 => TopCenter,
+        13 => TopFrontLeft,
+        14 => TopFrontCenter,
+        15 => TopFrontRight,
+        33 => BackLeft,
+        34 => BackRight,
+        35 => WideLeft,
+        36 => WideRight,
+        37 => Lfe2,
+        42 => Mono,
+        49 => TopMiddleLeft,
+        51 => TopMiddleRight,
+        52 => TopRearLeft,
+        53 => TopRearCenter,
+        54 => TopRearRight,
+        55 => SideLeft,
+        56 => SideRight,
+        57 => BottomLeft,
+        58 => BottomRight,
+        59 => BottomCenter,
+        62 => Lfe3,
+        _ if matches!(id >> 16, 2 | 3) => AmbisonicAcn(id as u16),
+        _ => return None,
+    })
 }
 
 impl FormatReader for ApacFormat {

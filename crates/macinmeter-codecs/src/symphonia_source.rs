@@ -150,25 +150,27 @@ fn open_native_stream(
         enable_gapless: true,
         ..FormatOptions::default()
     };
-    let (format, ambisonic_warning, fast_decoder): (Box<dyn FormatReader>, _, _) = if apac {
-        let format =
-            ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
-        let warning = format.ambisonic_warning();
-        let fast = format
-            .fast_decoder()
-            .map_err(|e| decoder_creation_error(path, e))?;
-        (Box::new(format), warning, fast)
-    } else {
-        let probed = symphonia::default::get_probe()
-            .format(
-                &Hint::new(),
-                media_source,
-                &options,
-                &MetadataOptions::default(),
-            )
-            .map_err(|error| probe_error(path, error))?;
-        (probed.format, None, None)
-    };
+    let (format, output_layout, ambisonic_warning, fast_decoder): (Box<dyn FormatReader>, _, _, _) =
+        if apac {
+            let format =
+                ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
+            let layout = format.channel_layout();
+            let warning = format.ambisonic_warning();
+            let fast = format
+                .fast_decoder()
+                .map_err(|e| decoder_creation_error(path, e))?;
+            (Box::new(format), layout, warning, fast)
+        } else {
+            let probed = symphonia::default::get_probe()
+                .format(
+                    &Hint::new(),
+                    media_source,
+                    &options,
+                    &MetadataOptions::default(),
+                )
+                .map_err(|error| probe_error(path, error))?;
+            (probed.format, ChannelLayout::Unknown, None, None)
+        };
     #[cfg(feature = "performance-probes")]
     if let Some(probe) = probe.as_ref() {
         probe.add_backend_probe(phase_started);
@@ -222,9 +224,7 @@ fn open_native_stream(
         (stream_spec, channels, Some(info.pcm.bits_per_sample))
     } else {
         let (mut stream_spec, channels) = stream_spec(path, &codec_params)?;
-        if ambisonic_warning.is_some() {
-            stream_spec.channel_layout = ChannelLayout::KnownNoLfe;
-        }
+        stream_spec.channel_layout = output_layout;
         let bits_per_sample = source_bits_per_sample(&codec_params);
         (stream_spec, channels, bits_per_sample)
     };

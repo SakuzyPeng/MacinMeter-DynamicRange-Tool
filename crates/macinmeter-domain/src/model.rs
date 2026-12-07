@@ -115,7 +115,65 @@ pub enum ChannelRole {
     BackRight,
     SideLeft,
     SideRight,
+    Mono,
+    LeftSurround,
+    RightSurround,
+    WideLeft,
+    WideRight,
+    BackCenter,
+    Lfe2,
+    Lfe3,
+    TopFrontLeft,
+    TopFrontCenter,
+    TopFrontRight,
+    TopCenter,
+    TopMiddleLeft,
+    TopMiddleRight,
+    TopRearLeft,
+    TopRearCenter,
+    TopRearRight,
+    BottomLeft,
+    BottomRight,
+    BottomCenter,
+    AmbisonicAcn(u16),
     Other,
+}
+
+impl std::fmt::Display for ChannelRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Mono => "Mono",
+            Self::FrontLeft => "FL",
+            Self::FrontRight => "FR",
+            Self::FrontCenter => "FC",
+            Self::Lfe => "LFE",
+            Self::LeftSurround => "Ls",
+            Self::RightSurround => "Rs",
+            Self::BackLeft => "BL",
+            Self::BackRight => "BR",
+            Self::WideLeft => "Lw",
+            Self::WideRight => "Rw",
+            Self::BackCenter => "Cs",
+            Self::Lfe2 => "LFE2",
+            Self::Lfe3 => "LFE3",
+            Self::SideLeft => "SL",
+            Self::SideRight => "SR",
+            Self::TopFrontLeft => "Vhl",
+            Self::TopFrontCenter => "Vhc",
+            Self::TopFrontRight => "Vhr",
+            Self::TopCenter => "Ts",
+            Self::TopMiddleLeft => "Ltm",
+            Self::TopMiddleRight => "Rtm",
+            Self::TopRearLeft => "Ltr",
+            Self::TopRearCenter => "Ctr",
+            Self::TopRearRight => "Rtr",
+            Self::BottomLeft => "Lb",
+            Self::BottomRight => "Rb",
+            Self::BottomCenter => "Cb",
+            Self::AmbisonicAcn(n) => return write!(f, "ACN{n}"),
+            Self::Other => "OTHER",
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +185,13 @@ pub enum ChannelLayout {
 }
 
 impl ChannelLayout {
+    pub fn role(&self, index: usize) -> Option<&ChannelRole> {
+        match self {
+            Self::Known { positions } => positions.get(index),
+            _ => None,
+        }
+    }
+
     pub fn validate(&self, channels: ChannelCount) -> Result<(), AnalysisError> {
         if let Self::Known { positions } = self
             && positions.len() != channels.as_usize()
@@ -144,9 +209,12 @@ impl ChannelLayout {
         match self {
             Self::Unknown => None,
             Self::KnownNoLfe => Some(false),
-            Self::Known { positions } => positions
-                .get(index)
-                .map(|role| matches!(role, ChannelRole::Lfe)),
+            Self::Known { positions } => positions.get(index).map(|role| {
+                matches!(
+                    role,
+                    ChannelRole::Lfe | ChannelRole::Lfe2 | ChannelRole::Lfe3
+                )
+            }),
         }
     }
 }

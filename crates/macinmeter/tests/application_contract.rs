@@ -292,8 +292,19 @@ fn apac_reports_match_the_independent_pcm_export() {
         assert_eq!(report.source().codec, SourceCodec::Apac);
         assert_eq!(report.source().container, container);
         assert_eq!(report.source().bits_per_sample, None);
-        assert_eq!(report.pcm(), pcm.pcm());
-        assert_eq!(report.analysis(), pcm.analysis());
+        assert_eq!(
+            report.pcm().spec.channel_layout,
+            macinmeter::ChannelLayout::Known {
+                positions: vec![
+                    macinmeter::ChannelRole::FrontLeft,
+                    macinmeter::ChannelRole::FrontRight
+                ],
+            }
+        );
+        assert_eq!(report.pcm().expected_frames, pcm.pcm().expected_frames);
+        assert_eq!(report.analysis().channels(), pcm.analysis().channels());
+        assert_eq!(report.analysis().report(), pcm.analysis().report());
+        assert_eq!(report.analysis().aggregates(), pcm.analysis().aggregates());
         assert_eq!(report.diagnostics().backend, "macindecode-apac");
         assert_eq!(report.diagnostics().warnings, pcm.diagnostics().warnings);
         assert_eq!(
@@ -312,7 +323,11 @@ fn apac_reports_match_the_independent_pcm_export() {
             .unwrap();
         assert_eq!(
             hoa.pcm().spec.channel_layout,
-            macinmeter::ChannelLayout::KnownNoLfe
+            macinmeter::ChannelLayout::Known {
+                positions: (0..hoa.source().channels.get())
+                    .map(macinmeter::ChannelRole::AmbisonicAcn)
+                    .collect()
+            }
         );
         assert_eq!(hoa.diagnostics().backend, "macindecode-apac");
         let warnings = &hoa.diagnostics().warnings;

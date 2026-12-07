@@ -29,12 +29,12 @@ The GUI and CLI now analyze Apple Positional Audio Codec (APAC) tracks in CAF
 and single-track, unfragmented M4A or MP4 files. MacinDecode APAC Core decodes the audio. Discrete layouts, including
 22.2, use fast Float32 decoding with up to eight workers shared across the
 batch. HOA and composite streams use the original decoder. HOA results measure
-the coefficients before speaker rendering. Cancelling a desktop batch keeps
+the coefficients before speaker rendering. Reports show speaker roles in stream order for recognized layouts and ACN indices for ambisonic coefficients. Cancelling a desktop batch keeps
 completed tracks available for inspection and export.
 
 GUI 和 CLI 新增 APAC 支持，可分析 CAF 及单音轨、非分片的 M4A 或 MP4 文件。
 APAC 音频由 MacinDecode APAC Core 解码。包括 22.2 在内的离散声道采用 Float32 快速解码，整批文件共享最多 8 个工作线程。
-HOA 和组合流沿用原解码器，HOA 的 DR 衡量扬声器渲染前的系数。取消桌面批量分析后，
+HOA 和组合流沿用原解码器，HOA 的 DR 衡量扬声器渲染前的系数。报告按码流顺序显示已识别的扬声器声道，HOA 系数显示 ACN 编号。取消桌面批量分析后，
 仍可查看和导出已完成的曲目。
 
 CLI JSON output now uses schema version 5. Consumers that validate the schema

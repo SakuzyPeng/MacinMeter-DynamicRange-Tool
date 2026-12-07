@@ -297,7 +297,16 @@ fn assert_pcm_source_contract(case: PcmSourceContractCase) {
     );
     assert_eq!(
         immutable_info.spec.channel_layout,
-        ChannelLayout::Unknown,
+        if case.codec == SourceCodec::Apac {
+            ChannelLayout::Known {
+                positions: vec![
+                    macinmeter_domain::ChannelRole::FrontLeft,
+                    macinmeter_domain::ChannelRole::FrontRight,
+                ],
+            }
+        } else {
+            ChannelLayout::Unknown
+        },
         "{} channel layout",
         case.name
     );
