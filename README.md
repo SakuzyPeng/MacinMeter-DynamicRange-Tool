@@ -13,7 +13,7 @@ command-line tool and a desktop app; both give the same numbers.
 
 Get the latest build from the [releases page](../../releases/latest).
 
-| Your system | Published v0.3.1 | Planned v0.4.0 |
+| Your system | v0.3.1 | Current v0.4.0 |
 | --- | --- | --- |
 | Apple Silicon (M1 or newer), macOS 11 or later | `…-aarch64-apple-darwin.dmg` | `…-bundled-fonts.dmg` or `…-system-fonts.dmg` |
 | Windows x64 | `…-x86_64-pc-windows-msvc-setup.exe` | `…-bundled-fonts-setup.exe` or `…-system-fonts-setup.exe` |

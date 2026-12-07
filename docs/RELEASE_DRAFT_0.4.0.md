@@ -25,6 +25,10 @@ The `macinmeter-cli-0.4.0-…` archives contain the standalone `mdrmeter` comman
 
 ## Audio analysis / 音频分析
 
+The refreshed v0.4.0 downloads use the native APAC channel labels in the GUI and CLI, including `L`, `R` and `C`. The channel order, DR values and JSON reports match the original v0.4.0 build.
+
+本次重发的 v0.4.0 在 GUI 和 CLI 中使用 APAC 原生声道标签，包括 `L`、`R`、`C`。声道顺序、DR 数值和 JSON 报告与首次发布的 v0.4.0 一致。
+
 The GUI and CLI now analyze Apple Positional Audio Codec (APAC) tracks in CAF
 and single-track, unfragmented M4A or MP4 files. MacinDecode APAC Core decodes the audio. Discrete layouts, including
 22.2, use fast Float32 decoding with up to eight workers shared across the

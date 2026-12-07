@@ -12,7 +12,7 @@ MacinMeter 用来测量音频文件的**动态范围（DR）**。它完全在本
 
 到[发布页面](../../releases/latest)获取最新版本。
 
-| 你的系统 | 已发布的 v0.3.1 | 计划中的 v0.4.0 |
+| 你的系统 | v0.3.1 | 当前版本 v0.4.0 |
 | --- | --- | --- |
 | Apple Silicon（M1 及更新），macOS 11 或更高 | `…-aarch64-apple-darwin.dmg` | `…-bundled-fonts.dmg` 或 `…-system-fonts.dmg` |
 | Windows x64 | `…-x86_64-pc-windows-msvc-setup.exe` | `…-bundled-fonts-setup.exe` 或 `…-system-fonts-setup.exe` |
