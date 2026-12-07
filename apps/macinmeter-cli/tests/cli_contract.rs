@@ -504,13 +504,18 @@ fn alac_m4a_stdout_and_mp4_output_file_use_the_shared_application_report() {
 }
 
 #[test]
-fn apac_human_output_identifies_both_22_2_lfe_channels() {
+fn apac_human_output_uses_native_22_2_labels_in_stream_order() {
     let input = fixture("native-apac-v1/surround-22-2.mp4");
     let output = run(["analyze".as_ref(), input.as_os_str()]);
     assert_code(&output, 0);
     let report = std::str::from_utf8(&output.stdout).unwrap();
-    assert!(report.contains("CH 4 (LFE2):"));
-    assert!(report.contains("CH 10 (LFE3):"));
+    let expected = [
+        "Lw", "Rw", "C", "LFE2", "Rls", "Rrs", "L", "R", "Cs", "LFE3", "Lss", "Rss", "Vhl", "Vhr",
+        "Vhc", "Ts", "Ltr", "Rtr", "Ltm", "Rtm", "Ctr", "Cb", "Lb", "Rb",
+    ];
+    for (index, label) in expected.iter().enumerate() {
+        assert!(report.contains(&format!("CH {} ({label}):", index + 1)));
+    }
     assert!(!report.contains("may therefore include LFE"));
 }
 

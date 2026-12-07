@@ -736,6 +736,25 @@ impl AnalysisReport {
         &self.source
     }
 
+    /// Short channel label for human-readable reports, in decoded stream order.
+    pub fn channel_label(&self, index: usize) -> Option<String> {
+        let role = self.pcm.spec.channel_layout.role(index)?;
+        if self.source.codec == SourceCodec::Apac {
+            let label = match role {
+                ChannelRole::FrontLeft => "L",
+                ChannelRole::FrontRight => "R",
+                ChannelRole::FrontCenter => "C",
+                ChannelRole::BackLeft => "Rls",
+                ChannelRole::BackRight => "Rrs",
+                ChannelRole::SideLeft => "Lss",
+                ChannelRole::SideRight => "Rss",
+                _ => return Some(role.to_string()),
+            };
+            return Some(label.to_owned());
+        }
+        Some(role.to_string())
+    }
+
     pub fn pcm(&self) -> &PcmStreamInfo {
         &self.pcm
     }

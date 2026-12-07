@@ -107,15 +107,6 @@ pub fn file_name(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-pub fn channel_role(report: &AnalysisReport, index: usize) -> Option<String> {
-    report
-        .pcm()
-        .spec
-        .channel_layout
-        .role(index)
-        .map(ToString::to_string)
-}
-
 fn rounded_millis(duration: Duration) -> u128 {
     duration
         .as_nanos()
@@ -167,7 +158,7 @@ pub fn phase_lines(language: Language, timings: PhaseTimings, batch: bool) -> St
 
 fn channel_markdown(report: &AnalysisReport, channel: &ChannelResult) -> String {
     let mut label = format!("CH {}", channel.channel_index + 1);
-    if let Some(role) = channel_role(report, channel.channel_index) {
+    if let Some(role) = report.channel_label(channel.channel_index) {
         label.push_str(&format!(" · {role}"));
     }
     match &channel.outcome {

@@ -422,6 +422,16 @@ const clearAll = (): void => {
   status("status.ready");
 };
 
+const apacRoleLabels: Readonly<Record<string, string>> = {
+  front_left: "L",
+  front_right: "R",
+  front_center: "C",
+  back_left: "Rls",
+  back_right: "Rrs",
+  side_left: "Lss",
+  side_right: "Rss",
+};
+
 const channelRole = (report: AnalysisReport, index: number): string | null => {
   const layout = report.pcm.spec.channelLayout;
   if (layout.status !== "known") return null;
@@ -458,7 +468,9 @@ const channelRole = (report: AnalysisReport, index: number): string | null => {
   };
   const role = layout.positions[index];
   if (typeof role === "object") return `ACN${role.ambisonic_acn}`;
-  return role ? (roles[role] ?? role) : null;
+  if (!role) return null;
+  if (report.source.codec === "apac" && apacRoleLabels[role]) return apacRoleLabels[role];
+  return roles[role] ?? role;
 };
 
 const renderChannel = (report: AnalysisReport, channel: ChannelResult): string => {

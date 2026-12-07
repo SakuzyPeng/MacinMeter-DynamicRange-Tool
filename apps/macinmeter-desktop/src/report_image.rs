@@ -281,7 +281,7 @@ fn report_body(language: Language, report: &AnalysisReport, hide_warnings: bool)
         .iter()
         .map(|channel| Row {
             channel: format!("CH {}", channel.channel_index + 1),
-            role: format::channel_role(report, channel.channel_index),
+            role: report.channel_label(channel.channel_index),
             cells: match &channel.outcome {
                 ChannelOutcome::Measured { measurement } => RowCells::Measured([
                     format!("DR{}", measurement.rounded_dr),

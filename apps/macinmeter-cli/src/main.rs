@@ -295,7 +295,7 @@ fn render_analysis(
 
     for channel in analysis.channels() {
         let mut label = format!("CH {}", channel.channel_index + 1);
-        if let Some(role) = report.pcm().spec.channel_layout.role(channel.channel_index) {
+        if let Some(role) = report.channel_label(channel.channel_index) {
             label.push_str(&format!(" ({role})"));
         }
         match &channel.outcome {
