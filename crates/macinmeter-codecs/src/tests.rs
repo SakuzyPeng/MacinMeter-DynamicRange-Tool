@@ -329,7 +329,12 @@ fn assert_pcm_source_contract(case: PcmSourceContractCase) {
     assert!(!initial_progress.is_eof(), "{} began at EOF", case.name);
     let initial_diagnostics = opened.reader.diagnostics().clone();
     assert_eq!(
-        initial_diagnostics.backend, "symphonia",
+        initial_diagnostics.backend,
+        if case.codec == SourceCodec::Apac {
+            "macindecode-apac"
+        } else {
+            "symphonia"
+        },
         "{} diagnostics backend",
         case.name
     );
@@ -527,10 +532,14 @@ fn assert_pcm_source_contract(case: PcmSourceContractCase) {
     }
 }
 
-fn assert_analysis_channel_limit_error(error: &AnalysisError, declared_channels: u16) {
+fn assert_analysis_channel_limit_error(
+    error: &AnalysisError,
+    declared_channels: u16,
+    backend: &str,
+) {
     assert_eq!(error.code, ErrorCode::UnsupportedFormat);
     assert_eq!(error.stage, AnalysisStage::Probe);
-    assert_eq!(error.backend.as_deref(), Some("symphonia"));
+    assert_eq!(error.backend.as_deref(), Some(backend));
     let details = error
         .details
         .as_deref()
@@ -1103,7 +1112,7 @@ fn shared_analysis_channel_limit_accepts_64_and_rejects_larger_geometries() {
 
     for channels in [MAX_ANALYSIS_CHANNELS + 1, u16::MAX] {
         let error = crate::error::validate_analysis_channel_count(path, channels).unwrap_err();
-        assert_analysis_channel_limit_error(&error, channels);
+        assert_analysis_channel_limit_error(&error, channels, "symphonia");
         assert_eq!(error.display_path.as_deref(), Some("channel-limit.test"));
     }
 }
@@ -1113,7 +1122,7 @@ fn rejects_over_limit_wave_and_aiff_before_symphonia_probe() {
     for channels in [MAX_ANALYSIS_CHANNELS + 1, u16::MAX] {
         let file = TestFile::new("wav", &empty_pcm8_wave(channels));
         let error = expect_open_error(file.path());
-        assert_analysis_channel_limit_error(&error, channels);
+        assert_analysis_channel_limit_error(&error, channels, "symphonia");
         let display_path = file.path().display().to_string();
         assert_eq!(error.display_path.as_deref(), Some(display_path.as_str()));
     }
@@ -1121,7 +1130,7 @@ fn rejects_over_limit_wave_and_aiff_before_symphonia_probe() {
     let channels = MAX_ANALYSIS_CHANNELS + 1;
     let file = TestFile::new("aiff", &empty_pcm8_aiff(channels));
     let error = expect_open_error(file.path());
-    assert_analysis_channel_limit_error(&error, channels);
+    assert_analysis_channel_limit_error(&error, channels, "symphonia");
     let display_path = file.path().display().to_string();
     assert_eq!(error.display_path.as_deref(), Some(display_path.as_str()));
 }

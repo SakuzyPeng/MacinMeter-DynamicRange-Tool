@@ -4,7 +4,7 @@ use crate::{
     DecodeEngineKind, DecodeExecution,
     apac::{PACKET_FRAMES, packet_error},
     decode_engine::{DemuxStep, EngineOutcome, next_track_packet},
-    error::{BACKEND, analysis_error, runtime_error},
+    error::{APAC_BACKEND, analysis_error, runtime_error},
     packet::{DecodedPacket, PacketOutcome},
 };
 use apac_core::{FastDecoder, FastPacketWorker, PreparedPacket};
@@ -318,7 +318,7 @@ impl ApacEngine {
             let samples = valid.iter().map(|&v| f64::from(v)).collect();
             let block = PcmBlock::new(samples, self.channels).map_err(|e| {
                 e.with_display_path(self.path.display().to_string())
-                    .with_backend(BACKEND)
+                    .with_backend(APAC_BACKEND)
             })?;
             PacketOutcome::Decoded(DecodedPacket {
                 block,

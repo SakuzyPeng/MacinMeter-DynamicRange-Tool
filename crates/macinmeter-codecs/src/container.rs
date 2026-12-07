@@ -190,6 +190,7 @@ fn inspect_caf_description<R: Read + Seek>(
         path,
         u32::from_be_bytes([header[44], header[45], header[46], header[47]]),
     )
+    .map_err(|e| e.with_backend(crate::error::APAC_BACKEND))
 }
 
 fn is_truncated_isobmff_signature(observed: &[u8]) -> bool {

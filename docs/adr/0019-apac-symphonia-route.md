@@ -28,6 +28,7 @@ crates.io 还需要上游先发布相应的 APAC crates。[上游源码](https:/
 
 ## 对外契约与证据
 
+APAC 路径的诊断和能力目录将解码后端标为 `macindecode-apac`。Symphonia 提供包和轨道接口。
 能力目录增加 `caf/apac` 与 `mp4/apac`，目录扫描和文件选择器增加 `.caf`。
 报告容器和编码枚举增加 `caf` 与 `apac`，wire schema 按 ADR-0013 的先例升至 5。
 压缩源位深为 `null`。历史参考比较器继续读取 v3 与 v4。

@@ -98,7 +98,11 @@ fn apac_rejects_excess_channels_before_decoder_creation() {
     }
     let mut caf = fs::read(fixture("stereo.caf")).unwrap();
     caf[44..48].copy_from_slice(&65_u32.to_be_bytes());
-    assert_analysis_channel_limit_error(&expect_open_error(TestFile::new("caf", &caf).path()), 65);
+    assert_analysis_channel_limit_error(
+        &expect_open_error(TestFile::new("caf", &caf).path()),
+        65,
+        "macindecode-apac",
+    );
 }
 
 #[test]
@@ -119,6 +123,7 @@ fn rejects_non_apac_caf_and_malformed_apac_configuration_at_probe() {
         bytes[dapa..dapa + 4].copy_from_slice(b"free");
         let file = TestFile::new("wav", &bytes);
         let error = expect_open_error(file.path());
+        assert_eq!(error.backend.as_deref(), Some("macindecode-apac"));
         assert_eq!(
             (error.code, error.stage),
             (ErrorCode::MalformedMedia, AnalysisStage::Probe),
@@ -174,6 +179,7 @@ fn compact_mp4_sample_sizes_are_recognized_but_unsupported() {
     bytes[compact_end + 4..compact_end + 8].copy_from_slice(b"free");
     let file = TestFile::new("m4a", &bytes);
     let error = expect_open_error(file.path());
+    assert_eq!(error.backend.as_deref(), Some("macindecode-apac"));
     assert_eq!(
         (error.code, error.stage),
         (ErrorCode::UnsupportedFormat, AnalysisStage::Probe)
@@ -223,6 +229,7 @@ fn an_active_bwe2_packet_returns_an_explicit_terminal_error() {
             (error.code, error.stage),
             (ErrorCode::UnsupportedFormat, AnalysisStage::Decode)
         );
+        assert_eq!(error.backend.as_deref(), Some("macindecode-apac"));
         assert!(error.message.contains("bwe2-unavailable"));
         assert_eq!(reader.read_block().unwrap_err(), error);
         assert!(!reader.progress().is_eof());

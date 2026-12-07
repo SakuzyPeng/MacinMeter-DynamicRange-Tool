@@ -39,7 +39,14 @@ fn stable_catalog_snapshot_is_fixed() {
             "unknown catalog status {}",
             route.status
         );
-        assert_eq!(route.backend, "symphonia");
+        assert_eq!(
+            route.backend,
+            if route.codec == "apac" {
+                "macindecode-apac"
+            } else {
+                "symphonia"
+            }
+        );
         if route.status != "stable" {
             assert!(
                 route.discovery_extensions.is_empty(),

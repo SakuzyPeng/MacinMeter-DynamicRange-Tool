@@ -45,7 +45,7 @@ pub struct NativeRouteCapability {
     pub limitations: &'static [&'static str],
 }
 
-const BACKEND: &str = "symphonia";
+use crate::error::{APAC_BACKEND, BACKEND};
 const MAX_CHANNELS_LIMIT: &str = "analysis supports at most 64 channels";
 const APAC_DECODER_LIMITS: &str = "MacinDecode APAC SQ with CAC, fast Float32 for discrete channels and frozen decoding for HOA/composite streams, up to 26 PCM planes in cookie order; active BWE2 and LRVQ are unsupported";
 
@@ -122,7 +122,7 @@ pub const NATIVE_CAPABILITY_CATALOG: &[NativeRouteCapability] = &[
         container: "mp4",
         codec: "apac",
         status: CapabilityStatus::Stable,
-        backend: BACKEND,
+        backend: APAC_BACKEND,
         discovery_extensions: &["m4a", "mp4"],
         limitations: &[
             "unfragmented single-track APAC with a validated edit timeline and dapa configuration",
@@ -133,7 +133,7 @@ pub const NATIVE_CAPABILITY_CATALOG: &[NativeRouteCapability] = &[
         container: "caf",
         codec: "apac",
         status: CapabilityStatus::Stable,
-        backend: BACKEND,
+        backend: APAC_BACKEND,
         discovery_extensions: &["caf"],
         limitations: &[
             "CAF v1 with an APAC description, matching cookie and packet table",

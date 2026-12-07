@@ -294,7 +294,12 @@ fn apac_reports_match_the_independent_pcm_export() {
         assert_eq!(report.source().bits_per_sample, None);
         assert_eq!(report.pcm(), pcm.pcm());
         assert_eq!(report.analysis(), pcm.analysis());
-        assert_eq!(report.diagnostics(), pcm.diagnostics());
+        assert_eq!(report.diagnostics().backend, "macindecode-apac");
+        assert_eq!(report.diagnostics().warnings, pcm.diagnostics().warnings);
+        assert_eq!(
+            report.diagnostics().decoded_frames,
+            pcm.diagnostics().decoded_frames
+        );
     }
     for (file, warning_prefix) in [
         ("hoa1.caf", "APAC order-1 ambisonic DR"),
@@ -309,6 +314,7 @@ fn apac_reports_match_the_independent_pcm_export() {
             hoa.pcm().spec.channel_layout,
             macinmeter::ChannelLayout::KnownNoLfe
         );
+        assert_eq!(hoa.diagnostics().backend, "macindecode-apac");
         let warnings = &hoa.diagnostics().warnings;
         assert!(
             warnings

@@ -13,8 +13,8 @@ use crate::{
         PoolOptions, SerialEngine,
     },
     error::{
-        BACKEND, analysis_error, decoder_creation_error, file_open_error, io_analysis_error,
-        probe_error,
+        APAC_BACKEND, BACKEND, analysis_error, decoder_creation_error, file_open_error,
+        io_analysis_error, probe_error,
     },
     flac_integrity::{ASYNC_HASH_EXTRA_PACKETS, FlacIntegrityPlan, FlacVerification},
     isobmff::{IsoBmffAlacInfo, IsoBmffAudio, inspect_isobmff, is_unrepresentable_rate_sentinel},
@@ -87,6 +87,22 @@ fn open_source_with_pool_options(
     reservation: DecodeReservation,
     pool_options: PoolOptions,
 ) -> Result<(SourceInfo, SymphoniaPcmSource, DecodeExecution), AnalysisError> {
+    let mut backend = BACKEND;
+    open_native_stream(path, reservation, pool_options, &mut backend).map_err(|error| {
+        if backend == APAC_BACKEND {
+            error.with_backend(backend)
+        } else {
+            error
+        }
+    })
+}
+
+fn open_native_stream(
+    path: &Path,
+    reservation: DecodeReservation,
+    pool_options: PoolOptions,
+    backend: &mut &'static str,
+) -> Result<(SourceInfo, SymphoniaPcmSource, DecodeExecution), AnalysisError> {
     #[cfg(feature = "performance-probes")]
     let probe = pool_options.probe().cloned();
     #[cfg(feature = "performance-probes")]
@@ -120,6 +136,11 @@ fn open_source_with_pool_options(
     }
     #[cfg(feature = "performance-probes")]
     let phase_started = Instant::now();
+    let apac = matches!(signature, ContainerSignature::Caf | ContainerSignature::Mp4)
+        && alac_info.is_none();
+    if apac {
+        *backend = APAC_BACKEND;
+    }
     file.seek(SeekFrom::Start(0))
         .map_err(|error| io_analysis_error(path, AnalysisStage::Probe, error))?;
 
@@ -129,8 +150,6 @@ fn open_source_with_pool_options(
         enable_gapless: true,
         ..FormatOptions::default()
     };
-    let apac = matches!(signature, ContainerSignature::Caf | ContainerSignature::Mp4)
-        && alac_info.is_none();
     let (format, ambisonic_warning, fast_decoder): (Box<dyn FormatReader>, _, _) = if apac {
         let format =
             ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
@@ -390,7 +409,7 @@ fn open_source_with_pool_options(
         #[cfg(test)]
         injected_read_error: None,
         diagnostics: DecodeDiagnostics {
-            backend: BACKEND.to_owned(),
+            backend: (*backend).to_owned(),
             decoded_frames: 0,
             warnings: ambisonic_warning.into_iter().collect(),
         },
@@ -752,7 +771,10 @@ pub(crate) struct SymphoniaPcmSource {
 }
 
 impl SymphoniaPcmSource {
-    fn fail<T>(&mut self, error: AnalysisError) -> Result<T, AnalysisError> {
+    fn fail<T>(&mut self, mut error: AnalysisError) -> Result<T, AnalysisError> {
+        if error.backend.as_deref() == Some(BACKEND) && self.diagnostics.backend == APAC_BACKEND {
+            error = error.with_backend(APAC_BACKEND);
+        }
         if let PacketEngine::FastApac(engine) = &mut self.engine {
             engine.stop();
         }

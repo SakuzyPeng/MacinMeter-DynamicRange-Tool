@@ -688,13 +688,15 @@ fn inspect_sample_table<R: Read + Seek>(
                 path,
                 "APAC track contains both stsz and stz2 sample size tables",
                 None,
-            ));
+            )
+            .with_backend(crate::error::APAC_BACKEND));
         }
         return Err(unsupported(
             path,
             "APAC compact sample size tables (stz2) are unsupported",
             None,
-        ));
+        )
+        .with_backend(crate::error::APAC_BACKEND));
     }
     Ok(SampleTable { entry, stts, stsz })
 }

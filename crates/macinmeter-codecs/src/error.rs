@@ -3,6 +3,7 @@ use std::{io, path::Path};
 use symphonia::core::errors::Error as SymphoniaError;
 
 pub(crate) const BACKEND: &str = "symphonia";
+pub(crate) const APAC_BACKEND: &str = "macindecode-apac";
 
 pub(crate) fn validate_analysis_channel_count(
     path: &Path,
