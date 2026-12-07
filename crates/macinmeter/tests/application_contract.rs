@@ -277,7 +277,7 @@ fn apac_reports_match_the_independent_pcm_export() {
     let app = Application::new();
     let pcm = app
         .analyze_file(AnalyzeRequest::new(fixture(
-            "native-apac-v1/stereo-f32.wav",
+            "native-apac-v1/stereo-fast-f32.wav",
         )))
         .unwrap();
     for (file, container) in [

@@ -47,7 +47,7 @@ pub struct NativeRouteCapability {
 
 const BACKEND: &str = "symphonia";
 const MAX_CHANNELS_LIMIT: &str = "analysis supports at most 64 channels";
-const APAC_DECODER_LIMITS: &str = "MacinDecode APAC SQ with CAC, up to 26 PCM planes in cookie order; active BWE2 and LRVQ are unsupported";
+const APAC_DECODER_LIMITS: &str = "MacinDecode APAC SQ with CAC, fast Float32 for discrete channels and frozen decoding for HOA/composite streams, up to 26 PCM planes in cookie order; active BWE2 and LRVQ are unsupported";
 
 /// The full native capability catalog, stable routes first.
 ///

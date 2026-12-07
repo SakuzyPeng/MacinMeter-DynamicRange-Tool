@@ -118,6 +118,18 @@ impl PoolOptions {
 }
 
 impl PoolOptions {
+    pub(crate) fn spawn_apac_worker<T>(
+        &self,
+        _index: usize,
+        spawn: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        #[cfg(test)]
+        if self.spawn_fault == SpawnFault::Worker(_index) {
+            return Err(io::Error::other("injected APAC worker spawn failure"));
+        }
+        spawn()
+    }
+
     pub(crate) const fn hasher(&self) -> HasherOptions {
         self.hasher
     }
@@ -482,6 +494,7 @@ pub(crate) enum EngineOutcome {
 pub(crate) enum PacketEngine {
     /// Demux and decode on the calling thread. This is the differential oracle.
     Serial(SerialEngine),
+    FastApac(Box<crate::apac_engine::ApacEngine>),
     /// ADR-0013 stable ALAC route only: bounded workers behind sequential demux.
     PacketWorkers(PacketWorkerPool),
 }
@@ -491,6 +504,7 @@ impl PacketEngine {
     pub(crate) fn next(&mut self) -> Result<EngineOutcome, AnalysisError> {
         match self {
             Self::Serial(engine) => engine.next(),
+            Self::FastApac(engine) => engine.next(),
             Self::PacketWorkers(pool) => pool.next(),
         }
     }
@@ -502,6 +516,10 @@ impl PacketEngine {
     pub(crate) fn finish(&mut self) -> Result<(), AnalysisError> {
         match self {
             Self::Serial(engine) => engine.finish(),
+            Self::FastApac(engine) => {
+                engine.stop();
+                Ok(())
+            }
             Self::PacketWorkers(pool) => pool.finish(),
         }
     }
@@ -1156,14 +1174,14 @@ fn cleanup_failed_construction(
     }
 }
 
-enum DemuxStep {
+pub(crate) enum DemuxStep {
     Packet(Packet),
     Exhausted,
     Failed(SymphoniaError),
 }
 
 /// Pull the next packet belonging to the selected track.
-fn next_track_packet(format: &mut Box<dyn FormatReader>, track_id: u32) -> DemuxStep {
+pub(crate) fn next_track_packet(format: &mut Box<dyn FormatReader>, track_id: u32) -> DemuxStep {
     loop {
         match format.next_packet() {
             Ok(packet) if packet.track_id() == track_id => return DemuxStep::Packet(packet),

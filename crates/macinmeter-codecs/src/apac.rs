@@ -19,7 +19,7 @@ use symphonia::core::{
 };
 
 pub(crate) const APAC: CodecType = decl_codec_type(b"apac");
-const PACKET_FRAMES: u64 = 1024;
+pub(super) const PACKET_FRAMES: u64 = 1024;
 
 /// Preserve the APAC diagnostic without exposing a physical short read as the
 /// UnexpectedEof sentinel Symphonia reserves for a successfully exhausted track.
@@ -57,6 +57,22 @@ pub(crate) struct ApacFormat {
 }
 
 impl ApacFormat {
+    pub(crate) fn fast_decoder(&self) -> Result<Option<apac_core::FastDecoder>> {
+        let track = self.media.track();
+        if track.config.has_hoa_component() || track.config.is_composite() {
+            return Ok(None);
+        }
+        let decoder = apac_core::FastDecoder::new(&track.config).map_err(invalid_data)?;
+        let info = decoder.info();
+        if info.channel_count != track.channels
+            || info.sample_rate_hz != track.sample_rate as u64
+            || u64::from(info.frame_samples) != PACKET_FRAMES
+        {
+            return decode_error("APAC fast decoder geometry disagrees with the container");
+        }
+        Ok(Some(decoder))
+    }
+
     pub(crate) fn ambisonic_warning(&self) -> Option<String> {
         let layout = &self.media.track().layout;
         // Even partial HOA layouts have an ambisonic channel ordering.
@@ -225,17 +241,7 @@ impl Decoder for ApacDecoder {
             .ok_or(Error::DecodeError("invalid APAC packet trims"))?;
         self.core
             .decode(packet.buf(), &mut self.interleaved)
-            .map_err(|error| {
-                // The pinned core signals unimplemented coding tools separately
-                // from packet syntax and numerical errors.
-                if error.message.starts_with("bwe2-unavailable")
-                    || error.message.starts_with("unsupported frame: lrvq")
-                {
-                    Error::IoError(io::Error::new(io::ErrorKind::Unsupported, error))
-                } else {
-                    invalid_data(error)
-                }
-            })?;
+            .map_err(packet_error)?;
         let channels = self.output.spec().channels.count();
         self.output.render_reserved(Some(last - first));
         for channel in 0..channels {
@@ -256,5 +262,16 @@ impl Decoder for ApacDecoder {
 
     fn last_decoded(&self) -> AudioBufferRef<'_> {
         self.output.as_audio_buffer_ref()
+    }
+}
+
+pub(super) fn packet_error(error: apac_core::error::DecodeError) -> Error {
+    if error.message.starts_with("bwe2-unavailable")
+        || error.message.starts_with("unsupported frame: lrvq")
+        || error.message.starts_with("lrvq-unsupported")
+    {
+        Error::IoError(io::Error::new(io::ErrorKind::Unsupported, error))
+    } else {
+        invalid_data(error)
     }
 }

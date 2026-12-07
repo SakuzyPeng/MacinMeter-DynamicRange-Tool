@@ -33,7 +33,9 @@ dependencies into lower layers.
   over-limit direct sessions before allocation.
 - ADR-0014 packet-level decoding is enabled by default for the ADR-0013 ALAC
   route and for FLAC streams whose STREAMINFO geometry fits the granted
-  reservation, bounded by one application-owned plan drawn from the host. FLAC
+  reservation, bounded by one application-owned plan drawn from the host.
+  ADR-0019 discrete APAC spends the same grant on stateless packet preparation
+  with ordered fast Float32 synthesis. HOA and composite APAC stay serial. FLAC
   preserves equivalent ordered full-stream MD5 verification on every route.
   Decode-analysis overlap graduated and is enabled by default, drawn from the
   permits a route left unspent rather than from a new thread. File lanes (P1)
@@ -43,7 +45,7 @@ dependencies into lower layers.
   Every further axis stays disabled until its route/axis-specific differential,
   failure, cancellation, resource, and ADR-0007 performance gates pass.
 - WAV integer/float PCM, FLAC, AIFF integer PCM, the ADR-0013 constrained
-  MP4/M4A + ALAC matrix, and ADR-0019 serial APAC remain the only stable
+  MP4/M4A + ALAC matrix, and ADR-0019 APAC remain the only stable
   routes until another in-process Symphonia route satisfies ADR-0003's
   capability graduation contract.
 - `Application` is the only public file-analysis, batch, and controlled

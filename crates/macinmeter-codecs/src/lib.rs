@@ -16,6 +16,7 @@
 //! facade instead.
 
 mod apac;
+mod apac_engine;
 mod capability;
 mod codec;
 mod container;
@@ -74,7 +75,6 @@ pub mod dev {
     }
 }
 
-use decode_engine::ParallelRoute;
 use macinmeter_domain::{
     AnalysisError, DecodeDiagnostics, DecodeProgress, DecodeReservation, PcmBlock, PcmStreamInfo,
     SourceInfo,
@@ -97,6 +97,7 @@ pub struct OpenedAudio {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecodeEngineKind {
     Serial,
+    ApacPacketWorkers,
     AlacPacketWorkers,
     FlacPacketWorkers,
 }
@@ -135,15 +136,11 @@ impl DecodeExecution {
     }
 
     pub(crate) const fn packet_workers(
-        route: ParallelRoute,
+        engine: DecodeEngineKind,
         workers: NonZeroUsize,
         decoder_workers: NonZeroUsize,
         hasher_workers: usize,
     ) -> Self {
-        let engine = match route {
-            ParallelRoute::Alac => DecodeEngineKind::AlacPacketWorkers,
-            ParallelRoute::Flac => DecodeEngineKind::FlacPacketWorkers,
-        };
         Self {
             engine,
             workers,

@@ -6,7 +6,7 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn both_apac_containers_pass_the_pcm_contract_against_the_float32_export() {
-    let (_, expected) = decode_all_samples(&fixture("stereo-f32.wav"));
+    let (_, expected) = decode_all_samples(&fixture("stereo-fast-f32.wav"));
     for (name, container) in [
         ("stereo.caf", ContainerFormat::Caf),
         ("stereo.m4a", ContainerFormat::Mp4),
@@ -23,14 +23,14 @@ fn both_apac_containers_pass_the_pcm_contract_against_the_float32_export() {
             expected_frames: 7_099,
             expected_samples: expected.clone(),
             normalized_pcm_sha256:
-                "8879e3f5ec3a0dfdbfe9943ef9a6d32c038e63507df6bc9a5a883d5357afe5e5".into(),
+                "6e51471f91cbc14558164c427b5b9f7b3ae2c12c196361016a446505befce11d".into(),
             minimum_data_blocks: 7,
         });
     }
 }
 
 #[test]
-fn spatial_streams_preserve_all_planes_and_decode_serially_with_a_wider_reservation() {
+fn spatial_streams_preserve_all_planes_and_select_their_qualified_engine() {
     let factory = DecoderFactory::with_application_reservation(worker_reservation(4));
     for (name, channels, frames, layout, digest) in [
         (
@@ -52,11 +52,18 @@ fn spatial_streams_preserve_all_planes_and_decode_serially_with_a_wider_reservat
             24,
             4_044,
             ChannelLayout::Unknown,
-            "bfe9c3857930235335f8dbeae57bad4b4631587fb6c5b002f5f5af8f48ce8992",
+            "665fc74933affb70fe93d9796b3eeff5fffa786203a3203c5a85d47cc613b130",
         ),
     ] {
         let (mut opened, execution) = factory.open_with_execution(&fixture(name)).unwrap();
-        assert_eq!(execution.engine(), DecodeEngineKind::Serial);
+        assert_eq!(
+            execution.engine(),
+            if layout == ChannelLayout::Unknown {
+                DecodeEngineKind::ApacPacketWorkers
+            } else {
+                DecodeEngineKind::Serial
+            }
+        );
         assert_eq!(execution.max_pcm_block_bytes(), None);
         assert_eq!(opened.source.channels.get(), channels);
         assert_eq!(opened.reader.stream_info().spec.channel_layout, layout);
@@ -183,36 +190,43 @@ fn an_invalid_late_mp4_sample_extent_cannot_end_the_track_successfully() {
     let last = stsz + 16 + (count - 1) * 4;
     bytes[last..last + 4].copy_from_slice(&1_000_000_u32.to_be_bytes());
     let file = TestFile::new("m4a", &bytes);
-    let mut reader = DecoderFactory::new().open(file.path()).unwrap().reader;
-    let error = loop {
-        match reader.read_block() {
-            Ok(ReadOutcome::Data(_)) => {}
-            Ok(ReadOutcome::Eof) => panic!("invalid MP4 sample extent produced EOF"),
-            Err(e) => break e,
-        }
-    };
-    assert_eq!(
-        (error.code, error.stage),
-        (ErrorCode::DecodeFailed, AnalysisStage::Decode)
-    );
-    assert_eq!(reader.progress().decoded_frames(), 6144);
-    assert_eq!(reader.read_block().unwrap_err(), error);
+    for width in [1, 2, 8] {
+        let mut reader = DecoderFactory::with_application_reservation(worker_reservation(width))
+            .open(file.path())
+            .unwrap()
+            .reader;
+        let error = loop {
+            match reader.read_block() {
+                Ok(ReadOutcome::Data(_)) => {}
+                Ok(ReadOutcome::Eof) => panic!("invalid MP4 sample extent produced EOF"),
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::DecodeFailed, AnalysisStage::Decode)
+        );
+        assert_eq!(reader.progress().decoded_frames(), 6144);
+        assert_eq!(reader.read_block().unwrap_err(), error);
+    }
 }
 
 #[test]
 fn an_active_bwe2_packet_returns_an_explicit_terminal_error() {
-    let mut reader = DecoderFactory::new()
-        .open(&fixture("limits/active-bwe2.caf"))
-        .unwrap()
-        .reader;
-    let error = reader.read_block().unwrap_err();
-    assert_eq!(
-        (error.code, error.stage),
-        (ErrorCode::UnsupportedFormat, AnalysisStage::Decode)
-    );
-    assert!(error.message.contains("bwe2-unavailable"));
-    assert_eq!(reader.read_block().unwrap_err(), error);
-    assert!(!reader.progress().is_eof());
+    for width in [1, 8] {
+        let mut reader = DecoderFactory::with_application_reservation(worker_reservation(width))
+            .open(&fixture("limits/active-bwe2.caf"))
+            .unwrap()
+            .reader;
+        let error = reader.read_block().unwrap_err();
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::UnsupportedFormat, AnalysisStage::Decode)
+        );
+        assert!(error.message.contains("bwe2-unavailable"));
+        assert_eq!(reader.read_block().unwrap_err(), error);
+        assert!(!reader.progress().is_eof());
+    }
 }
 
 #[test]
@@ -272,4 +286,99 @@ fn a_bad_padding_packet_fails_after_all_valid_frames_and_the_error_is_sticky() {
     assert!(!progress.is_eof());
     assert_eq!(reader.read_block().unwrap_err(), failure);
     assert_eq!(reader.progress(), progress);
+}
+
+#[test]
+fn fast_packet_workers_match_serial_pcm_and_respect_smaller_grants() {
+    let reference = raw_bits(&decode_all_samples(&fixture("stereo-fast-f32.wav")).1);
+    let eight = NonZeroUsize::new(8).unwrap();
+    let stereo_window_bytes = 2 * 2048 * 4;
+    for (reservation, width) in [
+        (worker_reservation(1), 1),
+        (worker_reservation(2), 2),
+        (worker_reservation(4), 4),
+        (worker_reservation(8), 8),
+        (DecodeReservation::new(eight, eight, 1).unwrap(), 1),
+        (
+            DecodeReservation::new(eight, eight, 4 * stereo_window_bytes).unwrap(),
+            2,
+        ),
+    ] {
+        for name in ["stereo.caf", "stereo.m4a"] {
+            let (mut opened, execution) = DecoderFactory::with_application_reservation(reservation)
+                .open_with_execution(&fixture(name))
+                .unwrap();
+            assert_eq!(execution.decoder_workers().get(), width);
+            assert_eq!(
+                execution.engine(),
+                if width == 1 {
+                    DecodeEngineKind::Serial
+                } else {
+                    DecodeEngineKind::ApacPacketWorkers
+                }
+            );
+            let mut bits = Vec::new();
+            while let ReadOutcome::Data(block) = opened.reader.read_block().unwrap() {
+                bits.extend(raw_bits(block.samples()));
+            }
+            assert_eq!(bits, reference, "{name} width={width}");
+            assert_eq!(opened.reader.read_block().unwrap(), ReadOutcome::Eof);
+        }
+    }
+}
+
+#[test]
+fn prefetched_discrete_packets_observe_cancellation_inside_priming() {
+    let (mut opened, execution) =
+        DecoderFactory::with_application_reservation(worker_reservation(8))
+            .open_with_execution(&fixture("stereo.m4a"))
+            .unwrap();
+    assert_eq!(execution.engine(), DecodeEngineKind::ApacPacketWorkers);
+    // The first two packets contain only encoder delay.
+    let error = opened
+        .reader
+        .read_block_with_cancellation(&|| true)
+        .unwrap_err();
+    assert_eq!(error, AnalysisError::cancelled());
+    assert_eq!(opened.reader.progress().decoded_frames(), 0);
+    assert_eq!(opened.reader.read_block().unwrap_err(), error);
+}
+
+#[test]
+fn an_apac_spawn_failure_unwinds_a_partially_started_pool() {
+    let path = fixture("stereo.caf");
+    let error = crate::symphonia_source::open_test_source_with_pool_options(
+        &path,
+        worker_reservation(8),
+        crate::decode_engine::PoolOptions::fail_worker_spawn(3),
+    )
+    .err()
+    .expect("worker 3 must fail to start");
+    assert_eq!(error.code, ErrorCode::ResourceExhausted);
+    assert!(error.details.as_deref().unwrap().contains("injected APAC"));
+}
+
+#[test]
+fn discrete_tail_validation_continues_after_all_valid_frames() {
+    let mut bytes = fs::read(fixture("stereo.caf")).unwrap();
+    let pakt = bytes.windows(4).position(|w| w == b"pakt").unwrap() + 12;
+    // Keep the original delay, then expose only the third of nine packets.
+    bytes[pakt + 8..pakt + 16].copy_from_slice(&1024_i64.to_be_bytes());
+    bytes[pakt + 20..pakt + 24].copy_from_slice(&6144_i32.to_be_bytes());
+    // The final packet is the final 538 bytes of this fixture (CAF size 0x84 0x1a).
+    let end = bytes.len();
+    bytes[end - 538..].fill(0xff);
+    let file = TestFile::new("caf", &bytes);
+    let mut first_failure = None;
+    for width in [1, 2, 8] {
+        let mut reader = DecoderFactory::with_application_reservation(worker_reservation(width))
+            .open(file.path())
+            .unwrap()
+            .reader;
+        assert!(matches!(reader.read_block().unwrap(), ReadOutcome::Data(_)));
+        let error = reader.read_block().unwrap_err();
+        assert_eq!(reader.progress().decoded_frames(), 1024);
+        assert_eq!(reader.read_block().unwrap_err(), error);
+        assert_eq!(&error, first_failure.get_or_insert(error.clone()));
+    }
 }

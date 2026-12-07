@@ -7,8 +7,15 @@
 在现有 Symphonia codec registry 中注册 MacinDecode APAC 包解码器。CAF v1 通过首个
 `desc` 的格式标识识别，单音轨、非分片 MP4 通过 `stsd` 的唯一音频条目识别。
 两者由 `apac-container` 校验配置、布局、时间线和包位置。每个文件使用一个有状态
-解码器，顺序验证所有包。只向现有 `PcmSource` 提交容器声明的有效帧，沿用其
-几何校验、严格 EOF、错误终态和单个 `AnalyzerSession`。文件内使用串行解码与分析。
+解码器，按输入顺序提交所有包的 PCM 或错误。只向现有 `PcmSource` 提交容器声明的有效帧，沿用其
+几何校验、严格 EOF、错误终态和单个 `AnalyzerSession`。分析端维持单个会话。
+
+2026-12-07 更新。离散声道固定使用 MacinDecode 的近似 Float32 快速解码。
+同一输入在不同线程配额下必须逐样本一致，与早期冻结解码器的 PCM 可能有微小差异。
+HOA 和组合流保留冻结解码器。单文件可使用应用发放的最多 8 个工作线程，批量任务在文件间
+共享同一预算。工作线程准备包，调用线程按文件顺序提交 overlap、DRC、裁剪及错误。
+每个工作线程仅容纳一个在途包，工作宽度受窗口缓冲预算限制。超出单个槽位的压缩包等待
+前序包提交后在调用线程上解码。取消、终态及释放输入时回收线程。
 
 解码器输出 Float32，逐样本精确扩展到交错 f64。声道顺序跟随码流，纯 HOA 报告标注
 系数测量。Symphonia 0.5.5 的音频缓冲区最多表达 26 路，可容纳标准 22.2 布局及
@@ -17,7 +24,7 @@ LRVQ 遵循上游的拒绝行为。
 
 上游依赖固定到公开 Git 提交，Cargo 负责获取，构建脚本无需额外下载。
 从本仓库构建的 CLI 和 GUI 直接包含解码器。将新版 MacinMeter 库发布到
-crates.io 还需要上游先发布相应的 APAC crates。[上游源码](https://github.com/SakuzyPeng/MacinDecode-APAC-Core/tree/bd3896677620edce48de2b889f263dcb294079fc)
+crates.io 还需要上游先发布相应的 APAC crates。[上游源码](https://github.com/SakuzyPeng/MacinDecode-APAC-Core/tree/6902f2d28c46fc9d3294b127713657752fdb79e2)
 
 ## 对外契约与证据
 

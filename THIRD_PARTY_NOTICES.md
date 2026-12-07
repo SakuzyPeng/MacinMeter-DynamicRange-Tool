@@ -87,7 +87,7 @@ The in-process APAC decoder uses the MIT-licensed MacinDecode core, container an
 The SQ codebooks, scalefactor bands and TNS limits include Apache-2.0 tables from
 vo-aacenc. The shared DRC tables include Apache-2.0 material from libxaac,
 Copyright (c) 2018, The Android Open Source Project. The upstream records identify
-the table selection, conversion and derived data. [APAC source and attribution](https://github.com/SakuzyPeng/MacinDecode-APAC-Core/blob/bd3896677620edce48de2b889f263dcb294079fc/THIRD_PARTY.md)
+the table selection, conversion and derived data. [APAC source and attribution](https://github.com/SakuzyPeng/MacinDecode-APAC-Core/blob/6902f2d28c46fc9d3294b127713657752fdb79e2/THIRD_PARTY.md)
 
 vo-aacenc NOTICE
 

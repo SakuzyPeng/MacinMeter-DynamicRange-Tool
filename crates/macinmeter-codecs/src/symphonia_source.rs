@@ -1,7 +1,7 @@
 #[cfg(feature = "performance-probes")]
 use crate::performance_probe::PacketPipelineProbe;
 use crate::{
-    DecodeExecution, OpenedAudio, PcmSource, ReadOutcome,
+    DecodeEngineKind, DecodeExecution, OpenedAudio, PcmSource, ReadOutcome,
     apac::ApacFormat,
     codec::{CODECS, source_bits_per_sample, stream_spec, validate_codec},
     container::{
@@ -131,11 +131,14 @@ fn open_source_with_pool_options(
     };
     let apac = matches!(signature, ContainerSignature::Caf | ContainerSignature::Mp4)
         && alac_info.is_none();
-    let (format, ambisonic_warning): (Box<dyn FormatReader>, _) = if apac {
+    let (format, ambisonic_warning, fast_decoder): (Box<dyn FormatReader>, _, _) = if apac {
         let format =
             ApacFormat::try_new(media_source, &options).map_err(|e| probe_error(path, e))?;
         let warning = format.ambisonic_warning();
-        (Box::new(format), warning)
+        let fast = format
+            .fast_decoder()
+            .map_err(|e| decoder_creation_error(path, e))?;
+        (Box::new(format), warning, fast)
     } else {
         let probed = symphonia::default::get_probe()
             .format(
@@ -145,7 +148,7 @@ fn open_source_with_pool_options(
                 &MetadataOptions::default(),
             )
             .map_err(|error| probe_error(path, error))?;
-        (probed.format, None)
+        (probed.format, None, None)
     };
     #[cfg(feature = "performance-probes")]
     if let Some(probe) = probe.as_ref() {
@@ -295,7 +298,26 @@ fn open_source_with_pool_options(
         None => None,
     };
 
-    let (engine, execution, reorder_reservation) = if let Some(parallel) = parallel {
+    let (engine, execution, reorder_reservation) = if let Some(decoder) = fast_decoder {
+        let (engine, execution) = crate::apac_engine::ApacEngine::open(
+            path,
+            format,
+            track_id,
+            decoder,
+            channels,
+            reservation,
+            &pool_options,
+        )?;
+        #[cfg(feature = "performance-probes")]
+        if let Some(probe) = probe.as_ref() {
+            probe.set_decoder_workers(execution.decoder_workers().get());
+        }
+        (
+            PacketEngine::FastApac(Box::new(engine)),
+            execution,
+            DecodeReservation::serial(),
+        )
+    } else if let Some(parallel) = parallel {
         let engine = PacketWorkerPool::new(
             parallel.route,
             context,
@@ -308,7 +330,10 @@ fn open_source_with_pool_options(
         (
             PacketEngine::PacketWorkers(engine),
             DecodeExecution::packet_workers(
-                parallel.route,
+                match parallel.route {
+                    ParallelRoute::Alac => DecodeEngineKind::AlacPacketWorkers,
+                    ParallelRoute::Flac => DecodeEngineKind::FlacPacketWorkers,
+                },
                 reservation.workers(),
                 parallel.decode_reservation.workers(),
                 parallel.hasher_workers,
@@ -332,7 +357,7 @@ fn open_source_with_pool_options(
             DecodeReservation::serial(),
         )
     };
-    // APAC has only graduated serial decoding; no decode-analysis overlap.
+    // APAC commits on the caller and does not reserve a separate analysis worker.
     let execution = if apac {
         execution
     } else {
@@ -728,6 +753,9 @@ pub(crate) struct SymphoniaPcmSource {
 
 impl SymphoniaPcmSource {
     fn fail<T>(&mut self, error: AnalysisError) -> Result<T, AnalysisError> {
+        if let PacketEngine::FastApac(engine) = &mut self.engine {
+            engine.stop();
+        }
         self.terminal = TerminalState::Failed(error.clone());
         Err(error)
     }

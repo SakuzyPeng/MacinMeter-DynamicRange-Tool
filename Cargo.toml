@@ -20,8 +20,8 @@ repository = "https://github.com/SakuzyPeng/MacinMeter-DynamicRange-Tool"
 
 [workspace.dependencies]
 # The portable APAC decoder used by MacinDecode Spatial Player. CAC is self-contained.
-apac-container = { version = "=0.2.0", git = "https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git", rev = "bd3896677620edce48de2b889f263dcb294079fc" }
-apac-core = { version = "=0.2.0", git = "https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git", rev = "bd3896677620edce48de2b889f263dcb294079fc", features = ["cac"] }
+apac-container = { version = "=0.2.0", git = "https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git", rev = "6902f2d28c46fc9d3294b127713657752fdb79e2" }
+apac-core = { version = "=0.2.0", git = "https://github.com/SakuzyPeng/MacinDecode-APAC-Core.git", rev = "6902f2d28c46fc9d3294b127713657752fdb79e2", features = ["cac"] }
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 clap = { version = "4.5", features = ["derive"] }
 clap_complete = "4.5"

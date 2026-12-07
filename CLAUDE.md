@@ -82,7 +82,7 @@ domain
 
 All first-party Rust code forbids unsafe code. The 0.4.0 stable surface supports
 WAV linear integer/IEEE float PCM, FLAC, AIFF integer PCM, the ADR-0013
-constrained MP4/M4A + ALAC route, and serial CAF/MP4/M4A + APAC (ADR-0019).
+constrained MP4/M4A + ALAC route, and CAF/MP4/M4A + APAC (bounded fast discrete decoding, serial HOA/composite) (ADR-0019).
 Channel layout comes from validated stream metadata.
 
 ## Verification

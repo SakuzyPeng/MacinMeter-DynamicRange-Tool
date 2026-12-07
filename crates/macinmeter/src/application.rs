@@ -89,6 +89,7 @@ impl ApplicationPerformanceProbe {
     pub const fn selected_engine(self) -> &'static str {
         match self.selected_engine {
             DecodeEngineKind::Serial => "Serial",
+            DecodeEngineKind::ApacPacketWorkers => "ApacPacketWorkers",
             DecodeEngineKind::AlacPacketWorkers => "AlacPacketWorkers",
             DecodeEngineKind::FlacPacketWorkers => "FlacPacketWorkers",
         }

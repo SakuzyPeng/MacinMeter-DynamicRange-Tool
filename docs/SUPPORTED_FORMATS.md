@@ -66,9 +66,14 @@ APAC uses the in-process MacinDecode packet decoder. CAF requires the APAC
 description, cookie and packet table. MP4 requires an `apac` sample entry,
 a `dapa` cookie and a consistent edit mapping. A final APAC `mdat` may extend
 to EOF when `moov` precedes it. Both containers measure the valid frames
-after encoder delay and before trailing padding. All packets are decoded in
-order, including packets wholly outside that interval. Source bit depth is
+after encoder delay and before trailing padding. Every packet is validated and committed in input order, including packets wholly outside that interval. Source bit depth is
 reported as `null` for this lossy codec. Active BWE2 and LRVQ are unsupported.
+
+Discrete layouts use MacinDecode's approximate Float32 fast decoder. Up to eight
+workers prepare packets under the shared application budget. Changing worker
+counts preserves PCM exactly. Earlier releases used the frozen decoder, so their
+sample values and detailed measurements can differ slightly. HOA and composite
+streams retain frozen serial decoding.
 
 Discrete layouts retain the decoder's channel order, including both LFE lanes in
 22.2. HOA reports measure the decoded coefficients before speaker rendering. The
